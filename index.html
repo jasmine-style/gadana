@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#07070c" />
+<title>رعب الجدانة — THE LAST NIGHT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2307070c'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23a83434'%3E%D8%B1%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- ================= HUD ================= -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="objective"><span class="k">المهمة</span><div id="objectiveText">—</div></div>
+    <button id="btnPause" class="iconbtn" aria-label="إيقاف">❚❚</button>
+  </div>
+
+  <div id="toast"></div>
+  <div id="subtitle"></div>
+  <div id="crosshair"></div>
+  <div id="prompt" class="hidden"><span id="promptText"></span></div>
+  <div id="dirArrow" class="hidden">▲</div>
+  <div id="hintBar" class="hidden"></div>
+
+  <div id="controls">
+    <div id="joy"><div id="joyKnob"></div></div>
+    <div id="actions">
+      <button id="btnInteract" class="act big hidden">تفاعل</button>
+      <button id="btnAbility" class="act">قدرة</button>
+      <button id="btnCrouch" class="act">انخفاض</button>
+      <button id="btnRun" class="act">جري</button>
+    </div>
+  </div>
+  <div id="hidebar" class="hidden">
+    <div class="hbtxt">مختبئ — لا تتحرك</div>
+    <button id="btnUnhide" class="act">اخرج</button>
+  </div>
+  <div id="flash"></div>
+  <div id="vig"></div>
+</div>
+
+<!-- ================= LOADING ================= -->
+<div id="scr-loading" class="screen">
+  <div class="loadbox">
+    <div class="logo small">رعب الجدانة</div>
+    <div class="bar"><i></i></div>
+    <div class="loadtxt" id="loadtxt">بيتحمّل...</div>
+  </div>
+</div>
+
+<!-- ================= START ================= -->
+<div id="scr-start" class="screen hidden">
+  <div class="startwrap">
+    <div class="logo">رعب الجدانة</div>
+    <div class="logo-sub">THE LAST NIGHT</div>
+    <div class="tagline">منزل مهجور. رسالة مجهولة. حاجة بتسمعك.</div>
+    <div class="menu">
+      <button class="btn primary" id="btnNew">لعبة جديدة</button>
+      <button class="btn" id="btnContinue">متابعة</button>
+      <button class="btn" id="btnSettingsFromMenu">الإعدادات</button>
+    </div>
+    <div class="foot">الفصل الأول · نسخة المتصفح · من غير تحميل</div>
+  </div>
+</div>
+
+<!-- ================= CHARACTER SELECT ================= -->
+<div id="scr-chars" class="screen hidden">
+  <div class="charshead">
+    <div class="logo small">اختار شخصيتك</div>
+    <div class="charsub">الاختيار بيغيّر قدرتك في اللعب، مش القصة.</div>
+  </div>
+  <div class="charcards">
+    <button class="charcard" data-char="omar">
+      <div class="cname">عمر كرتون</div>
+      <div class="cdesc">سترة حمراء · سريع الملاحظة</div>
+      <div class="cabil">قدرة: عين الصقر — يبرز التفاصيل والأشياء القريبة لثوانٍ</div>
+    </button>
+    <button class="charcard" data-char="dousha">
+      <div class="cname">دوشة</div>
+      <div class="cdesc">هودي أسود · حاد السمع</div>
+      <div class="cabil">قدرة: أذن الجدار — يحدد اتجاه الكائن ومسافته</div>
+    </button>
+  </div>
+  <div class="charsfoot">
+    <button class="btn primary" id="btnStartGame" disabled>ابدأ</button>
+    <button class="btn ghost" id="btnBackMenu">رجوع</button>
+  </div>
+</div>
+
+<!-- ================= SETTINGS ================= -->
+<div id="scr-settings" class="screen hidden">
+  <div class="panel">
+    <h2>الإعدادات</h2>
+    <label class="row"><span>حساسية النظر</span><input type="range" id="setSens" min="0.4" max="2.4" step="0.1" value="1" /></label>
+    <label class="row"><span>الصوت</span><input type="range" id="setVol" min="0" max="1" step="0.05" value="0.9" /></label>
+    <label class="row"><span>جودة الرسم</span>
+      <select id="setQuality">
+        <option value="low">منخفضة (أسرع)</option>
+        <option value="mid" selected>متوسطة</option>
+        <option value="high">عالية</option>
+      </select>
+    </label>
+    <label class="row"><span>اهتزاز الموبايل</span><input type="checkbox" id="setVib" checked /></label>
+    <label class="row"><span>تقليل الوميض</span><input type="checkbox" id="setFlash" /></label>
+    <div class="panelbtns">
+      <button class="btn primary" id="btnSettingsClose">تمام</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PAUSE ================= -->
+<div id="scr-pause" class="screen hidden">
+  <div class="panel">
+    <h2>إيقاف مؤقت</h2>
+    <div class="pausemenu">
+      <button class="btn primary" id="btnResume">متابعة</button>
+      <button class="btn" id="btnCluesFromPause">الأدلة والمهام</button>
+      <button class="btn" id="btnSettingsFromPause">الإعدادات</button>
+      <button class="btn ghost" id="btnMenuFromPause">القائمة الرئيسية</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= CLUES ================= -->
+<div id="scr-clues" class="screen hidden">
+  <div class="panel wide">
+    <h2>الأدلة والمهام</h2>
+    <div class="tabs">
+      <button class="tab on" data-tab="quests">المهام</button>
+      <button class="tab" data-tab="evidence">الأدلة</button>
+      <button class="tab" data-tab="symbols">الرموز</button>
+    </div>
+    <div class="tabbody" id="tab-quests"></div>
+    <div class="tabbody hidden" id="tab-evidence"></div>
+    <div class="tabbody hidden" id="tab-symbols"></div>
+    <div class="panelbtns"><button class="btn primary" id="btnCluesClose">رجوع للعب</button></div>
+  </div>
+</div>
+
+<!-- ================= DIAL PUZZLE ================= -->
+<div id="scr-dial" class="screen hidden">
+  <div class="panel">
+    <h2>قفل الخزانة</h2>
+    <p class="phint">أربعة رموز بالترتيب. دوس على الرمز تغيّره.</p>
+    <div class="dials" id="dials"></div>
+    <div class="panelbtns">
+      <button class="btn primary" id="btnDialOk">افتح</button>
+      <button class="btn ghost" id="btnDialClose">إلغاء</button>
+    </div>
+    <div class="perr" id="dialErr"></div>
+  </div>
+</div>
+
+<!-- ================= KEYPAD ================= -->
+<div id="scr-keypad" class="screen hidden">
+  <div class="panel">
+    <h2>خزنة المكتب</h2>
+    <p class="phint">تلات أرقام.</p>
+    <div class="codeview" id="codeView">— — —</div>
+    <div class="keypad" id="keypad"></div>
+    <div class="panelbtns">
+      <button class="btn ghost" id="btnKeyClose">إلغاء</button>
+    </div>
+    <div class="perr" id="keyErr"></div>
+  </div>
+</div>
+
+<!-- ================= CAUGHT ================= -->
+<div id="scr-caught" class="screen hidden">
+  <div class="caughtwrap">
+    <div class="caughttitle">أمسك بك</div>
+    <div class="caughtsub">مش هتقدر تقاومه. ارجع من آخر نقطة حفظ.</div>
+    <button class="btn primary" id="btnRetry">من آخر نقطة حفظ</button>
+  </div>
+</div>
+
+<!-- ================= CHAPTER END ================= -->
+<div id="scr-end" class="screen hidden">
+  <div class="panel">
+    <h2>انتهى الفصل الأول</h2>
+    <div id="endStats" class="endstats"></div>
+    <p class="phint">الفصل التاني (الأسرار) لسه مش مبني في النسخة دي.</p>
+    <div class="panelbtns">
+      <button class="btn primary" id="btnEndMenu">القائمة الرئيسية</button>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

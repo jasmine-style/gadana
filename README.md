@@ -1,2 +1,25 @@
-# gadana
-رعب الجدانة — THE LAST NIGHT (chapter 1, browser game)
+# رعب الجدانة — THE LAST NIGHT (Chapter 1)
+
+لعبة رعب 3D تشتغل في المتصفح على الموبايل (Chrome على أندرويد) من غير تثبيت.
+This is a self-contained browser game: plain HTML/CSS/ES modules with Three.js vendored locally. No build step, no server code, no external requests.
+
+## تشغيلها
+افتح `index.html` من أي هوستنغ ثابت (GitHub Pages مثلاً). كل الملفات لازم تكون في نفس المجلد لأن كل المسارات نسبية.
+
+## الملفات
+| ملف | إيه اللي فيه |
+| --- | --- |
+| `index.html` | الشاشات (البداية، اختيار الشخصية، الإعدادات، الـ HUD) + الـ importmap |
+| `style.css` | كل التنسيق، واجهة عربية RTL |
+| `game.js` | حلقة اللعب، التحكم، الكائن، الألغاز، الحفظ |
+| `world.js` | بناء البيت والأثاث والكائنات 3D والبروسيدورال |
+| `level.js` | الغرف والفتحات والغرض (layout البيانات) |
+| `audio.js` | الموسيقى والمؤثرات (WebAudio، مولّدة في الكود) |
+| `ui.js` | واجهة الأدلة والمهام والإعدادات |
+| `symbols.js` | رموز اللغز الأول |
+| `three.module.js` | Three.js (نسخة محلية) |
+
+## ملاحظات
+- الترتيب الأصلي للمشروع كان `css/style.css` و `js/*.js` و `vendor/three.module.js`؛ هنا الملفات مسطّحة في الجذر، فالمسارات في `index.html` اتعدّلت (سطر 11، 195، 197). باقي الملفات بتستورد بعضها بمسارات نسبية زي ما هي.
+- الحفظ بيتم في `localStorage` على المتصفح، مفيش سيرفر ومفيش حسابات.
+- الفصل الأول بس: بيت مهجور، 8 غرف، لغزين، 5 أدلة، كائن بيطارد، نقاط حفظ.
