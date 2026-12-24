@@ -98,8 +98,11 @@ export const UI = {
     $('setFlash').checked = s.flash ?? false;
     $('setBtn').value = s.btnSize ?? 1;
     $('setHand').value = s.hand ?? 'right';
+    $('setMusic').value = s.music ?? 0.6;
+    $('setSfx').value = s.sfx ?? 1;
+    $('setSudden').checked = s.sudden ?? false;
     const fire = () => h.onSettingsChange(this.readSettings());
-    ['setSens', 'setVol', 'setQuality', 'setVib', 'setFlash', 'setBtn', 'setHand'].forEach((id) => {
+    ['setSens', 'setVol', 'setQuality', 'setVib', 'setFlash', 'setBtn', 'setHand', 'setMusic', 'setSfx', 'setSudden'].forEach((id) => {
       $(id).oninput = fire; $(id).onchange = fire;
     });
   },
@@ -113,6 +116,9 @@ export const UI = {
       flash: $('setFlash').checked,
       btnSize: parseFloat($('setBtn').value),
       hand: $('setHand').value,
+      music: parseFloat($('setMusic').value),
+      sfx: parseFloat($('setSfx').value),
+      sudden: $('setSudden').checked,
     };
   },
   applySettings(s) { this.settings = s; },
@@ -149,7 +155,7 @@ export const UI = {
     p.classList.remove('hidden');
     b.classList.remove('hidden');
     b.classList.add('hot');
-    b.innerHTML = `<span class="ico">✋</span><span class="lbl">تفاعل</span><span class="sub">${txt}</span>`;
+    b.innerHTML = `<span class="ico"><svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="8" fill="none" stroke="#f0d9b5" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="#f0d9b5" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="lbl">تفاعل</span><span class="sub">${txt}</span>`;
   },
   hint(txt) {
     const h = $('hintBar');
