@@ -215,14 +215,59 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #subtitle{bottom:calc(96px + env(safe-area-inset-bottom));font-size:13px}
   #prompt{bottom:calc(84px + env(safe-area-inset-bottom));font-size:12px;padding:5px 12px}
   #hintBar{bottom:calc(64px + env(safe-area-inset-bottom));font-size:11px}
-  #joy{width:104px;height:104px;left:14px;bottom:calc(12px + env(safe-area-inset-bottom))}
-  #joyKnob{width:46px;height:46px;margin:-23px 0 0 -23px}
+  #joy{width:calc(104px * var(--btn-scale));height:calc(104px * var(--btn-scale));left:14px;bottom:calc(12px + env(safe-area-inset-bottom))}
+  #joyKnob{width:calc(46px * var(--btn-scale));height:calc(46px * var(--btn-scale));margin:calc(-23px * var(--btn-scale)) 0 0 calc(-23px * var(--btn-scale))}
   #actions{right:14px;bottom:calc(12px + env(safe-area-inset-bottom));gap:7px}
-  .act{min-width:58px;padding:9px 10px;font-size:12.5px;border-radius:11px}
-  .act.big{min-width:88px;padding:10px 12px;font-size:13.5px}
+  .act{min-width:calc(58px * var(--btn-scale));padding:calc(9px * var(--btn-scale)) calc(10px * var(--btn-scale));font-size:calc(12.5px * var(--btn-scale));border-radius:11px}
+  .act.big{min-width:calc(92px * var(--btn-scale));padding:calc(9px * var(--btn-scale)) calc(11px * var(--btn-scale))}
   #hidebar{bottom:calc(14px + env(safe-area-inset-bottom));padding:7px 12px}
   #dirArrow{font-size:22px}
   .caughttitle{font-size:28px}
   .caughtsub{font-size:12px;margin:8px 0 16px}
   .endstats div{font-size:12.5px;padding:5px 0}
+  #scr-inventory .panel h2, #scr-end .panel h2{font-size:15px;margin-bottom:6px}
+  .invgrid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px;margin-bottom:7px}
+  .invitem{padding:6px 4px;font-size:10.5px;gap:2px}
+  .invitem .ic svg{width:19px;height:19px}
+  .invdD{min-height:40px;padding:6px 10px;font-size:11.5px;line-height:1.5}
+  .endstats{gap:0;margin-bottom:8px}
+  .endstats div{font-size:11.5px;padding:4px 0}
+  .panelbtns{margin-top:8px}
+  .panelbtns .btn{padding:7px 10px;font-size:12.5px}
 }
+
+/* ---------- xp + inventory ---------- */
+#xpChip{font-size:10.5px;color:#d9b23a;margin-top:3px;letter-spacing:.02em}
+#btnBag{font-size:17px}
+.xpchip{float:left;font-size:12px;color:#d9b23a;border:1px solid #4a3a1a;border-radius:99px;padding:2px 9px}
+.invgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:12px}
+.invitem{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;
+  border-radius:12px;border:1px solid var(--line);background:#12121a;font-size:12px;color:#ded6c7}
+.invitem.on{border-color:#b8483a;box-shadow:inset 0 0 0 1px #b8483a}
+.invitem.used{opacity:.55}
+.invitem .badge{position:absolute;top:5px;left:5px;font-size:9px;background:#3a1c1c;color:#e3b3a8;
+  border-radius:6px;padding:1px 5px}
+.invdD{margin-top:4px;background:#0e0e15;border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;font-size:13px;color:#c9c1b2;min-height:64px;line-height:1.7}
+.usednote{color:#a5805a;margin-top:6px;font-size:12px}
+
+/* ---------- control scale + left-handed layout ---------- */
+:root{--btn-scale:1}
+#joy{width:calc(126px * var(--btn-scale));height:calc(126px * var(--btn-scale))}
+#joyKnob{width:calc(56px * var(--btn-scale));height:calc(56px * var(--btn-scale));
+  margin:calc(-28px * var(--btn-scale)) 0 0 calc(-28px * var(--btn-scale))}
+.act{padding:calc(12px * var(--btn-scale)) calc(14px * var(--btn-scale));
+  font-size:calc(14px * var(--btn-scale))}
+.act.big{min-width:calc(104px * var(--btn-scale))}
+body.lefty #joy{left:auto;right:18px}
+body.lefty #actions{right:auto;left:16px;justify-items:start}
+body.lefty .act.big{justify-self:start}
+body.lefty #prompt{left:auto;right:50%;transform:translateX(50%)}
+
+/* clearer interact button */
+.act.big.hot{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:124px;
+  animation:pulse 1.8s infinite}
+.act.big .ico{font-size:15px;line-height:1}
+.act.big .lbl{font-weight:800;font-size:15px;line-height:1.1}
+.act.big .sub{font-size:10.5px;color:#ecd9c2;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(190,60,50,.45)}50%{box-shadow:0 0 0 9px rgba(190,60,50,0)}}
