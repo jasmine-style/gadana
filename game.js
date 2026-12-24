@@ -5,6 +5,7 @@ import {
   CREATURE_SPAWN, PATROL_NODES, CHECKPOINTS
 } from './level.js';
 import { buildWorld, buildCharacter, symbolDataURL } from './world.js';
+import { addDetails } from './details.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
 
@@ -19,6 +20,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 90);
@@ -26,7 +29,13 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 /* flashlight */
-const flash = new THREE.SpotLight(0xfff0cf, 78, 24, 0.5, 0.55, 1.3);
+const flash = new THREE.SpotLight(0xfff0cf, 82, 26, 0.52, 0.5, 1.25);
+flash.castShadow = true;
+flash.shadow.mapSize.set(1024, 1024);
+flash.shadow.camera.near = 0.35;
+flash.shadow.camera.far = 26;
+flash.shadow.bias = -0.0012;
+flash.shadow.normalBias = 0.03;
 flash.position.set(0, 0, 0);
 camera.add(flash);
 const flashTarget = new THREE.Object3D();
@@ -35,13 +44,16 @@ camera.add(flashTarget);
 flash.target = flashTarget;
 const fill = new THREE.PointLight(0xffe9c4, 1.6, 6, 2);
 camera.add(fill);
+const moon = new THREE.DirectionalLight(0x7f96c8, 0.55);
+moon.position.set(-14, 22, 10);
+scene.add(moon);
 
 /* ================= character showcase scene ================= */
 const showScene = new THREE.Scene();
 showScene.background = new THREE.Color(0x06060b);
 const showCam = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 40);
-showCam.position.set(0, 1.5, 5.9);
-showCam.lookAt(0, 1.15, 0);
+showCam.position.set(0, 1.72, 6.5);
+showCam.lookAt(0, 0.72, 0);
 showScene.add(new THREE.AmbientLight(0x6a7186, 3.4));
 const front = new THREE.PointLight(0xffd9b0, 12, 9, 2);
 front.position.set(0, 2.0, 3.2);
@@ -819,6 +831,7 @@ function refreshClues() {
 /* ================= screens / modes ================= */
 function setMode(m, screen) {
   G.mode = m;
+  updateOrientationHint();
   if (screen === null) { UI.show(null); UI.showHud(true); }
   else if (screen) { UI.show(screen); UI.showHud(false); }
 }
@@ -854,6 +867,7 @@ function resetCreature() {
 }
 
 function startPlaying() {
+  updateOrientationHint();
   P.hidden = null;
   $('hidebar').classList.add('hidden');
   $('controls').classList.remove('hidden');
@@ -869,6 +883,26 @@ function startPlaying() {
 
 /* ================= input ================= */
 function vibrate(ms) { if (G.vib && navigator.vibrate) navigator.vibrate(ms); }
+
+let wentFullscreen = false;
+function goFullscreen() {
+  if (wentFullscreen) return;
+  wentFullscreen = true;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req && !document.fullscreenElement) { try { req.call(el, { navigationUI: 'hide' }); } catch (e) { /* ignore */ } }
+  const so = screen.orientation;
+  if (so && so.lock) { try { so.lock('landscape').catch(() => {}); } catch (e) { /* ignore */ } }
+  updateOrientationHint();
+}
+
+function updateOrientationHint() {
+  const portrait = window.innerHeight > window.innerWidth;
+  const el = document.getElementById('rotate');
+  if (!el) return;
+  const playing = ['playing', 'paused', 'clues', 'dial', 'keypad'].includes(G.mode);
+  el.classList.toggle('hidden', !(portrait && playing));
+}
 
 function bindInput() {
   // joystick
@@ -914,6 +948,11 @@ function bindInput() {
   const endLook = (e) => { if (lookDrag && e.pointerId === lookDrag.id) lookDrag = null; };
   canvas.addEventListener('pointerup', endLook);
   canvas.addEventListener('pointercancel', endLook);
+
+  const firstGesture = () => { goFullscreen(); };
+  addEventListener('pointerdown', firstGesture, { once: true });
+  addEventListener('keydown', firstGesture, { once: true });
+  addEventListener('orientationchange', () => setTimeout(updateOrientationHint, 250));
 
   // keyboard (desktop testing)
   addEventListener('keydown', (e) => {
@@ -996,6 +1035,8 @@ function wireUI() {
       audio.setVolume(s.vol);
       if (s.quality !== G.quality) {
         G.quality = s.quality;
+        renderer.shadowMap.enabled = s.quality !== 'low';
+        if (G.details) G.details.dust && (G.details.dust.visible = s.quality !== 'low');
         renderer.setPixelRatio(s.quality === 'low' ? 1 : s.quality === 'high' ? Math.min(devicePixelRatio || 1, 2) : Math.min(devicePixelRatio || 1, 1.5));
       }
       try { localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
@@ -1080,6 +1121,7 @@ function tick(t) {
       d.obj.rotation.y = d.from + (d.to - d.from) * (1 - Math.pow(1 - k, 2));
       if (k >= 1) G.doorAnim = null;
     }
+    if (G.details) G.details.update(dt, t);
     // flicker lights
     for (const f of G.world.flickers) {
       const n = Math.sin(t * 0.001 * f.speed * 6 + f.light.position.x) * 0.5 + 0.5;
@@ -1124,6 +1166,7 @@ function tick(t) {
 /* ================= boot ================= */
 function boot() {
   G.world = buildWorld(scene, { quality: 'mid' });
+  G.details = addDetails(scene, G.world.group, G.world.colliders, { quality: 'mid' });
   NAV = buildNav(G.world.colliders);
   G.spots = SPOTS.map((s) => ({ ...s }));
 
@@ -1170,7 +1213,7 @@ function boot() {
     path(x1, z1, x2, z2) { const p = findPath(x1, z1, x2, z2); return { len: p.length, pts: p.slice(0, 6) }; },
     nav(x, z) { return navWalkable(x, z); },
     creaturePath() { return { state: C.state, path: C.path.slice(0, 6), pi: C.pi, repath: C.repath, lastKnown: C.lastKnown }; },
-    renderer, scene, camera,
+    renderer, scene, camera, details: () => !!G.details, shadows: () => renderer.shadowMap.enabled,
   };
 }
 
