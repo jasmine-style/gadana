@@ -531,9 +531,9 @@ function makeDoor(parent, x, z, axis, color) {
 export function buildCharacter(kind) {
   const g = new THREE.Group();
   const isOmar = kind === 'omar';
-  const jacket = isOmar ? 0x9c1f1f : 0x14161c;
-  const shirt = isOmar ? 0xcfc6b4 : 0x2a2d36;
-  const pants = isOmar ? 0x232630 : 0x1b1d24;
+  const jacket = isOmar ? 0xa32323 : 0x1f232c;
+  const shirt = isOmar ? 0xd8cfbc : 0x333844;
+  const pants = isOmar ? 0x2a2e3a : 0x24272f;
   const skin = isOmar ? 0xc59a76 : 0xb08661;
   const hair = 0x1a1512;
 
