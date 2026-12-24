@@ -24,7 +24,7 @@ export const UI = {
     const ids = ['hud', 'objectiveText', 'toast', 'subtitle', 'prompt', 'promptText', 'dirArrow',
       'joy', 'joyKnob', 'btnInteract', 'btnRun', 'btnCrouch', 'btnAbility', 'btnPause',
       'hidebar', 'btnUnhide', 'flash', 'tab-quests', 'tab-evidence', 'tab-symbols',
-      'invgrid', 'invDetail', 'invXp', 'btnBag', 'xpChip',
+      'invgrid', 'invDetail', 'invXp', 'btnBag', 'xpChip', 'btnTorch', 'btnBottle',
       'dials', 'dialErr', 'btnDialOk', 'btnDialClose', 'keypad', 'codeView', 'keyErr',
       'btnKeyClose', 'endStats', 'btnContinue', 'btnStartGame'];
     for (const id of ids) this.el[id] = $(id);
@@ -61,6 +61,8 @@ export const UI = {
     });
 
     this.el.btnBag.onclick = () => h.onBag();
+    this.el.btnTorch.onclick = () => h.onTorch();
+    this.el.btnBottle.onclick = () => h.onThrow();
     $('btnBagFromPause').onclick = () => h.onBag();
     $('btnInvClose').onclick = () => h.onResume();
     this.el.btnInteract.onclick = () => h.onInteract();
@@ -173,6 +175,8 @@ export const UI = {
     this.el.flash.style.background = `rgba(150,20,20,${alpha})`;
   },
 
+  torch(on) { this.el.btnTorch.classList.toggle('on', !!on); },
+  bottle(show) { this.el.btnBottle.classList.toggle('hidden', !show); },
   setXp(xp) {
     const t = xp + ' نقطة';
     if (this.el.xpChip) this.el.xpChip.textContent = t;
