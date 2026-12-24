@@ -409,7 +409,9 @@ function updatePlayer(dt) {
     P.stepAcc += dt * (P.run ? 2.6 : 1.7);
     if (P.stepAcc > 1) {
       P.stepAcc = 0;
-      audio.footstep(P.crouch ? 'crouch' : P.run ? 'run' : 'walk');
+      const surf = (G.curRoom === 'kitchen' || G.curRoom === 'bath') ? 'tile'
+        : (G.curRoom === 'storage') ? 'dirt' : 'wood';
+      audio.footstep(P.crouch ? 'crouch' : P.run ? 'run' : 'walk', surf);
       if (P.run && !P.hidden) noise(P.pos.x, P.pos.z, 13);
       else if (!P.crouch) noise(P.pos.x, P.pos.z, 5.5);
     }
@@ -1157,6 +1159,9 @@ function wireUI() {
     onSettingsChange: (s) => {
       G.sens = s.sens; G.vib = s.vib; G.reduceFlash = s.flash;
       applySettings(s);
+      audio.setMusic(s.music ?? 0.6);
+      audio.setSfx(s.sfx ?? 1);
+      audio.setSudden(!!s.sudden);
       audio.setVolume(s.vol);
       if (s.quality !== G.quality) {
         G.quality = s.quality;
@@ -1253,6 +1258,18 @@ function tick(t) {
       if (k >= 1) G.doorAnim = null;
     }
     if (G.details) G.details.update(dt, t);
+    {
+      const cd = Math.hypot(C.pos.x - P.pos.x, C.pos.z - P.pos.z);
+      let tens = 0;
+      if (G.flags.creatureActive) {
+        tens = clamp(1 - cd / 22, 0, 1) * 0.6;
+        if (C.state === 'chase') tens = Math.max(tens, 0.95);
+        else if (C.state === 'search') tens = Math.max(tens, 0.55);
+        else if (C.state === 'listen') tens = Math.max(tens, 0.35);
+      }
+      audio.setTension(tens);
+      audio.tickAmbience(dt, Math.sin(Math.atan2(C.pos.x - P.pos.x, C.pos.z - P.pos.z) - P.yaw) * -0.6);
+    }
     // flicker lights
     for (const f of G.world.flickers) {
       const n = Math.sin(t * 0.001 * f.speed * 6 + f.light.position.x) * 0.5 + 0.5;
