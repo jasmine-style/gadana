@@ -54,16 +54,21 @@ showScene.background = new THREE.Color(0x06060b);
 const showCam = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 40);
 showCam.position.set(0, 1.72, 6.5);
 showCam.lookAt(0, 0.72, 0);
-showScene.add(new THREE.AmbientLight(0x6a7186, 3.4));
-const front = new THREE.PointLight(0xffd9b0, 12, 9, 2);
+showScene.add(new THREE.AmbientLight(0x7d8498, 4.4));
+const front = new THREE.PointLight(0xffe0bc, 22, 10, 2);
 front.position.set(0, 2.0, 3.2);
 showScene.add(front);
-const key = new THREE.SpotLight(0xffe0c0, 55, 14, 0.75, 0.6, 1.1);
+const key = new THREE.SpotLight(0xffe6c8, 85, 16, 0.8, 0.55, 1.05);
 key.position.set(2.2, 3.2, 3.2);
 showScene.add(key);
-const rim = new THREE.SpotLight(0x5a7cff, 35, 14, 0.85, 0.7, 1.1);
+const rim = new THREE.SpotLight(0x6a8cff, 55, 16, 0.9, 0.65, 1.05);
 rim.position.set(-2.6, 2.6, -2.2);
 showScene.add(rim);
+for (const [lx, col] of [[-1.2, 0xffd9b0], [1.2, 0xcfd8ff]]) {
+  const l = new THREE.PointLight(col, 14, 5, 2);
+  l.position.set(lx, 1.75, 1.35);
+  showScene.add(l);
+}
 const floorShow = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32),
   new THREE.MeshBasicMaterial({ color: 0x0d0d14 }));
 floorShow.rotation.x = -Math.PI / 2;
@@ -74,6 +79,25 @@ showScene.add(omarModel);
 const doushaModel = buildCharacter('dousha');
 doushaModel.position.set(0.62, 0, 0);
 showScene.add(doushaModel);
+
+function frameShowcase() {
+  const a = window.innerWidth / Math.max(1, window.innerHeight);
+  if (a > 1.25) {
+    showCam.position.set(0, 1.28, 3.75);
+    showCam.lookAt(0, 1.02, 0);
+    omarModel.position.set(-1.12, 0, 0);
+    doushaModel.position.set(1.12, 0, 0);
+    omarModel.rotation.y = 0.28;
+    doushaModel.rotation.y = -0.28;
+  } else {
+    showCam.position.set(0, 1.72, 6.5);
+    showCam.lookAt(0, 0.72, 0);
+    omarModel.position.set(-0.62, 0, 0);
+    doushaModel.position.set(0.62, 0, 0);
+  }
+  showCam.updateProjectionMatrix();
+}
+frameShowcase();
 
 /* ================= state ================= */
 const G = {
@@ -1086,6 +1110,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
   showCam.aspect = w / h; showCam.updateProjectionMatrix();
+  if (typeof frameShowcase === 'function') frameShowcase();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'playing') pauseGame(); });
 addEventListener('resize', resize);
@@ -1099,8 +1124,11 @@ function tick(t) {
 
   if (G.mode === 'chars') {
     const rot = t * 0.0004;
-    omarModel.rotation.y = Math.sin(rot) * 0.5 + 0.2;
-    doushaModel.rotation.y = Math.sin(rot + 0.6) * 0.5 - 0.2;
+    const wide = (window.innerWidth / Math.max(1, window.innerHeight)) > 1.25;
+    const amp = wide ? 0.16 : 0.5;
+    const base = wide ? 0.26 : 0.2;
+    omarModel.rotation.y = Math.sin(rot) * amp + base;
+    doushaModel.rotation.y = Math.sin(rot + 0.6) * amp - base;
     omarModel.position.y = Math.sin(t * 0.0016) * 0.012;
     doushaModel.position.y = Math.sin(t * 0.0016 + 1) * 0.012;
     renderer.render(showScene, showCam);
