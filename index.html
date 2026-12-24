@@ -17,7 +17,7 @@
 <div id="hud" class="hidden">
   <div id="topbar">
     <div id="objective"><span class="k">المهمة</span><div id="objectiveText">—</div><div id="xpChip">٠ نقطة</div></div>
-    <button id="btnBag" class="iconbtn" aria-label="المخزون">🎒</button>
+    <button id="btnBag" class="iconbtn" aria-label="المخزون"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 6a4 4 0 0 1 8 0v1h1.5A1.5 1.5 0 0 1 19 8.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8.5A1.5 1.5 0 0 1 6.5 7H8z" fill="none" stroke="#cfc7b8" stroke-width="1.6"/><path d="M9 7h6" stroke="#cfc7b8" stroke-width="1.6"/></svg></button>
     <button id="btnPause" class="iconbtn" aria-label="إيقاف">❚❚</button>
   </div>
 
@@ -98,7 +98,10 @@
   <div class="panel">
     <h2>الإعدادات</h2>
     <label class="row"><span>حساسية النظر</span><input type="range" id="setSens" min="0.4" max="2.4" step="0.1" value="1" /></label>
-    <label class="row"><span>الصوت</span><input type="range" id="setVol" min="0" max="1" step="0.05" value="0.9" /></label>
+    <label class="row"><span>الصوت العام</span><input type="range" id="setVol" min="0" max="1" step="0.05" value="0.9" /></label>
+    <label class="row"><span>الموسيقى والتوتر</span><input type="range" id="setMusic" min="0" max="1" step="0.05" value="0.6" /></label>
+    <label class="row"><span>المؤثرات</span><input type="range" id="setSfx" min="0" max="1" step="0.05" value="1" /></label>
+    <label class="row"><span>تقليل الأصوات المفاجئة</span><input type="checkbox" id="setSudden" /></label>
     <label class="row"><span>جودة الرسم</span>
       <select id="setQuality">
         <option value="low">منخفضة (أسرع)</option>
