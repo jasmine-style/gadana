@@ -105,9 +105,12 @@ const G = {
   prev: 'menu',
   quality: 'mid', sens: 1, vib: true, reduceFlash: false,
   character: null,
-  flags: { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, creatureActive: false },
+  flags: { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, projectTaken: false, creatureActive: false },
   evidence: [],
   symbols: {},
+  items: [],
+  xp: 0,
+  rooms: [],
   checkpoint: 'cp0',
   elapsed: 0,
   world: null,
@@ -140,6 +143,17 @@ const EVIDENCE = {
   ev_notebook: { title: 'دفتر قديم', desc: 'دفتر بحسابات قديمة، وفيه صفحة مقطوعة بالطول.' },
   ev_project: { title: 'ملف المشروع', desc: 'الملف اللي كل حاجة كانت بتدور عليه. جوّاه أسماء وتواريخ ومخطط البيت.' },
 };
+const ITEMS = {
+  flashlight: { type: 'tool', title: 'كشاف', desc: 'كشاف يدوي قديم. بطاريته ضعيفة، بس لسه بينوّر قدامك.' },
+  key1: { type: 'key', title: 'المفتاح الأول', desc: 'مفتاح نحاسي قديم لقيته في خزانة البهو. بيفتح باب المكتب.' },
+  cylinder: { type: 'tool', title: 'أسطوانة الجرامافون', desc: 'أسطوانة مسجّلة بصوت واطي. شغّلتها على جرامافون المكتب.' },
+  ev_photo: { type: 'evidence', title: 'صورة قديمة', desc: 'صورة لعمر ودوشة وأبونا واقفين قدام البيت، مكتوب عليها ٢٠٠٩.' },
+  ev_note: { type: 'evidence', title: 'ورقة المطبخ', desc: '«مشروع الجدانة ما اتدفنش. اللي بنى البيت عارف كل حاجة.»' },
+  ev_tape: { type: 'evidence', title: 'شريط كاسيت', desc: 'شريط مكتوب عليه بخط اليد: تسجيل ٧ — متسمعش لوحدك.' },
+  ev_notebook: { type: 'evidence', title: 'دفتر قديم', desc: 'دفتر بحسابات قديمة، وفيه صفحة مقطوعة بالطول.' },
+  ev_project: { type: 'file', title: 'ملف المشروع', desc: 'الملف اللي كل حاجة كانت بتدور عليه. جوّاه أسماء وتواريخ ومخطط البيت.' },
+};
+
 const SYMBOL_INFO = {
   moon: { where: 'على المرآة في غرفة النوم' },
   sun: { where: 'على اللوحة في غرفة الجلوس' },
@@ -151,8 +165,9 @@ const CODE = '371';
 /* ================= save / load ================= */
 function snapshot() {
   return {
-    v: 1, character: G.character, flags: { ...G.flags }, evidence: G.evidence.slice(),
-    symbols: { ...G.symbols }, checkpoint: G.checkpoint, elapsed: G.elapsed,
+    v: 2, character: G.character, flags: { ...G.flags }, evidence: G.evidence.slice(),
+    symbols: { ...G.symbols }, items: G.items.map((i) => ({ ...i })), xp: G.xp, rooms: G.rooms.slice(),
+    checkpoint: G.checkpoint, elapsed: G.elapsed,
     pos: [P.pos.x, P.pos.z], yaw: P.yaw,
   };
 }
@@ -170,6 +185,10 @@ function applySave(s) {
   G.flags = { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, creatureActive: false, ...(s.flags || {}) };
   G.evidence = (s.evidence || []).slice();
   G.symbols = { ...(s.symbols || {}) };
+  G.items = (s.items || []).map((i) => ({ ...i }));
+  G.xp = s.xp || 0;
+  G.rooms = (s.rooms || []).slice();
+  UI.setXp(G.xp);
   G.checkpoint = s.checkpoint || 'cp0';
   G.elapsed = s.elapsed || 0;
   const cp = CHECKPOINTS[G.checkpoint] || CHECKPOINTS.cp0;
@@ -599,11 +618,39 @@ function refreshPrompt() {
   UI.prompt(s ? s.label : null);
 }
 
+function itemList() {
+  return G.items.map((it) => ({ ...ITEMS[it.id], id: it.id, used: !!it.used }));
+}
+function hasItem(id) { return G.items.some((i) => i.id === id); }
+function addItem(id) {
+  if (!ITEMS[id] || hasItem(id)) return;
+  G.items.push({ id, used: false });
+  save();
+}
+function useItem(id) {
+  const it = G.items.find((i) => i.id === id);
+  if (it) it.used = true;
+}
+function gainXp(n, why) {
+  G.xp += n;
+  UI.setXp(G.xp);
+  if (why) UI.toast(`+${n} نقطة — ${why}`, 1800);
+}
+function openBag() {
+  if (['playing', 'paused'].indexOf(G.mode) < 0) return;
+  G.mode = 'inventory';
+  UI.inventory(itemList(), G.xp);
+  UI.show('scr-inventory');
+  UI.showHud(false);
+  save();
+}
+
 function addEvidence(id) {
   if (G.evidence.includes(id)) return;
   G.evidence.push(id);
+  addItem(id);
   audio.pickup();
-  UI.toast('دليل جديد: ' + EVIDENCE[id].title, 2400);
+  gainXp(30, 'دليل جديد: ' + EVIDENCE[id].title);
   save();
 }
 
@@ -612,6 +659,7 @@ function addSymbol(k) {
   const order = { moon: 1, sun: 2, hand: 3, eye: 4 }[k];
   G.symbols[k] = { key: k, name: SYMBOLS[k].name, order, where: SYMBOL_INFO[k].where };
   audio.pickup();
+  gainXp(25, 'نقش جديد');
   UI.toast(`نقش جديد: ${SYMBOLS[k].name} — الرقم ${order}`, 2800);
   UI.subtitle('الرموز بتتسجل في شاشة الأدلة.', 2200);
   save();
@@ -661,6 +709,8 @@ function doInteract() {
     s.used = true;
     if (G.keyMesh) { scene.remove(G.keyMesh); G.keyMesh = null; }
     audio.pickup();
+    addItem('key1');
+    gainXp(40, 'خدت المفتاح الأول');
     UI.toast('خدت المفتاح الأول.', 2400);
     save();
     return;
@@ -669,8 +719,10 @@ function doInteract() {
     if (G.flags.studyOpen) { UI.toast('باب المكتب مفتوح.'); return; }
     if (G.flags.keyTaken) {
       G.flags.studyOpen = true;
+      useItem('key1');
       openStudyDoor(false);
       setCheckpoint('cp3');
+      gainXp(50, 'فتحت باب المكتب');
       UI.toast('المفتاح فتح باب المكتب.', 2400);
       return;
     }
@@ -681,21 +733,33 @@ function doInteract() {
   if (id === 'gramophone') {
     if (G.flags.gramo) { audio.gramophone(); playWhisper(); return; }
     G.flags.gramo = true;
+    addItem('cylinder');
+    useItem('cylinder');
     audio.gramophone();
     playWhisper();
+    gainXp(50, 'شغّلت الأسطوانة');
     UI.toast('شغّلت الأسطوانة.', 2000);
     save();
     return;
   }
   if (id === 'safe') {
-    if (G.flags.safeOpen) { UI.toast('الخزنة مفتوحة.'); return; }
+    if (G.flags.safeOpen && !G.flags.projectTaken) {
+      G.flags.projectTaken = true;
+      addEvidence('ev_project');
+      gainXp(100, 'خدت ملف المشروع');
+      setCheckpoint('cp4');
+      UI.subtitle('ملف المشروع في إيدك. اطلع من الباب الأمامي.', 4200);
+      return;
+    }
+    if (G.flags.projectTaken) { UI.toast('خدت كل حاجة من الخزنة.'); return; }
     G.mode = 'keypad';
     UI.openKeypad();
     return;
   }
   if (id === 'front_door') {
+    if (G.flags.projectTaken) { endChapter(); return; }
     audio.locked();
-    UI.toast('الباب الأمامي مقفول من برّه. مفيش خروج.', 2600);
+    UI.toast('الباب مقفول. لسه فيه حاجة ناقصة في البيت.', 2600);
     return;
   }
   if (id.startsWith('hide_')) {
@@ -808,17 +872,39 @@ function caught() {
 }
 
 function endChapter() {
+  if (G.mode === 'end') return;
   G.mode = 'end';
+  G.flags.exited = true;
+  G.xp += 150;
+  UI.setXp(G.xp);
   audio.success();
+  save();
   UI.showHud(false);
   const mins = Math.floor(G.elapsed / 60), secs = Math.floor(G.elapsed % 60);
   UI.end([
     ['الشخصية', G.character === 'omar' ? 'عمر كرتون' : 'دوشة'],
+    ['نقاط الخبرة', `${G.xp} نقطة`],
     ['الأدلة', `${G.evidence.length} من 5`],
     ['الرموز', `${Object.keys(G.symbols).length} من 4`],
+    ['الغرف اللي دخلتها', `${G.rooms.length} من 8`],
+    ['العناصر', `${G.items.length}`],
     ['الوقت', `${mins} دقيقة ${secs} ثانية`],
-    ['الغرفة الأخيرة', 'المكتب'],
+    ['مكافأة إتمام الفصل', '+150 نقطة'],
   ]);
+}
+
+function checkRooms() {
+  for (const r of ROOMS) {
+    const [x1, z1, x2, z2] = r.rect;
+    if (P.pos.x > x1 + 0.5 && P.pos.x < x2 - 0.5 && P.pos.z > z1 + 0.5 && P.pos.z < z2 - 0.5) {
+      if (G.rooms.indexOf(r.id) < 0) {
+        G.rooms.push(r.id);
+        gainXp(10, 'غرفة جديدة: ' + r.name);
+        save();
+      }
+      G.curRoom = r.id;
+    }
+  }
 }
 
 function checkObjectives() {
@@ -828,7 +914,8 @@ function checkObjectives() {
   else if (f.keyTaken && !f.studyOpen) txt = 'افتح باب المكتب بالمفتاح.';
   else if (f.studyOpen && !f.gramo) txt = 'شغّل الجرامافون في المكتب واسمع الكود.';
   else if (f.gramo && !f.safeOpen) txt = 'افتح خزنة المكتب بالكود.';
-  else if (f.safeOpen) txt = 'خد ملف المشروع.';
+  else if (f.safeOpen && !f.projectTaken) txt = 'خد ملف المشروع من الخزنة.';
+  else if (f.projectTaken) txt = 'اطلع من الباب الأمامي وخلّص الفصل.';
   if (txt !== G._objTxt) { G._objTxt = txt; UI.objective(txt); }
 }
 
@@ -840,7 +927,9 @@ function questList() {
     { text: 'خد المفتاح الأول', done: f.keyTaken },
     { text: 'افتح باب المكتب', done: f.studyOpen },
     { text: 'شغّل الجرامافون واعرف الكود', done: f.gramo },
-    { text: 'افتح الخزنة وخد ملف المشروع', done: f.safeOpen },
+    { text: 'افتح الخزنة', done: f.safeOpen },
+    { text: 'خد ملف المشروع', done: f.projectTaken },
+    { text: 'اطلع من الباب الأمامي', done: f.projectTaken && G.mode === 'end' },
   ];
 }
 
@@ -861,8 +950,9 @@ function setMode(m, screen) {
 }
 
 function newGame() {
-  G.flags = { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, creatureActive: false };
+  G.flags = { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, projectTaken: false, creatureActive: false };
   G.evidence = []; G.symbols = {}; G.checkpoint = 'cp0'; G.elapsed = 0; G.character = null;
+  G.items = [{ id: 'flashlight', used: false }]; G.xp = 0; G.rooms = [];
   P.pos.set(START_POS[0], 0, START_POS[2]); P.yaw = START_YAW; P.pitch = 0; P.hidden = null;
   P.abilityUntil = 0; P.abilityReady = 0;
   P.hidden = null;
@@ -899,6 +989,7 @@ function startPlaying() {
   UI.showHud(true);
   G.mode = 'playing';
   audio.init(); audio.resume();
+  UI.setXp(G.xp);
   checkObjectives();
   refreshPrompt();
   UI.toast('اتحرك بالعصا. بُص بالسحب على الشاشة.', 3600);
@@ -984,6 +1075,7 @@ function bindInput() {
     keys[k] = true;
     if (k === 'e' && G.mode === 'playing') doInteract();
     if (k === 'q' && G.mode === 'playing') useAbility();
+    if (k === 'i' && ['playing', 'paused'].indexOf(G.mode) >= 0) openBag();
     if (k === 'escape') {
       if (G.mode === 'playing') pauseGame();
       else if (G.mode === 'paused') resumeGame();
@@ -999,6 +1091,13 @@ function bindInput() {
   addEventListener('blur', () => { keys.length = 0; joyVec.x = joyVec.y = 0; });
 }
 
+function applySettings(s) {
+  G.btnSize = s.btnSize || 1;
+  G.hand = s.hand || 'right';
+  document.documentElement.style.setProperty('--btn-scale', String(G.btnSize));
+  document.body.classList.toggle('lefty', G.hand === 'left');
+}
+
 function pauseGame() {
   if (G.mode !== 'playing') return;
   G.mode = 'paused';
@@ -1007,7 +1106,7 @@ function pauseGame() {
   save();
 }
 function resumeGame() {
-  if (G.mode === 'settings' || G.mode === 'paused' || G.mode === 'clues') {
+  if (['settings', 'paused', 'clues', 'inventory'].indexOf(G.mode) >= 0) {
     UI.show(null); UI.showHud(true); G.mode = 'playing';
   }
 }
@@ -1036,6 +1135,7 @@ function wireUI() {
     onPause: pauseGame,
     onResume: resumeGame,
     onClues: () => { G.mode = 'clues'; refreshClues(); UI.show('scr-clues'); },
+    onBag: openBag,
     onMenu: () => { save(); G.mode = 'menu'; UI.showHud(false); UI.show('scr-start'); refreshContinue(); },
     onInteract: doInteract,
     onAbility: useAbility,
@@ -1056,6 +1156,7 @@ function wireUI() {
     onClick: () => audio.click(),
     onSettingsChange: (s) => {
       G.sens = s.sens; G.vib = s.vib; G.reduceFlash = s.flash;
+      applySettings(s);
       audio.setVolume(s.vol);
       if (s.quality !== G.quality) {
         G.quality = s.quality;
@@ -1088,9 +1189,10 @@ function wireUI() {
       audio.success();
       UI.show(null); UI.showHud(true);
       G.mode = 'playing';
-      addEvidence('ev_project');
+      gainXp(80, 'فتحت الخزنة');
       setCheckpoint('cp4');
-      setTimeout(endChapter, 2200);
+      UI.toast('الخزنة اتفتحت. جوّاها ملف — دوس تفاعل تاني تاخده.', 3600);
+      save();
       return true;
     }
     audio.beep(false);
@@ -1141,6 +1243,7 @@ function tick(t) {
     updateCreature(dt);
     refreshPrompt();
     checkObjectives();
+    checkRooms();
     // door animation
     if (G.doorAnim) {
       const d = G.doorAnim;
@@ -1208,8 +1311,11 @@ function boot() {
     $('setQuality').value = st.quality ?? 'mid'; $('setVib').checked = st.vib ?? true; $('setFlash').checked = st.flash ?? false;
     G.sens = st.sens ?? 1; G.vib = st.vib ?? true; G.reduceFlash = st.flash ?? false;
     audio.setVolume(st.vol ?? 0.9);
+    applySettings(st);
   }
   bindInput();
+  applySettings(UI.readSettings ? UI.readSettings() : { btnSize: 1, hand: 'right' });
+  setInterval(() => { if (G.mode === 'playing') save(); }, 20000);
   resize();
   refreshContinue();
   UI.show('scr-start');
@@ -1233,6 +1339,9 @@ function boot() {
     save, newGame, startPlaying,
     pick(c) { G.character = c; },
     dial(sel) { return UI.onDial(sel); },
+    bag() { openBag(); },
+    items() { return G.items.map((i) => i.id + (i.used ? '*' : '')); },
+    xp() { return G.xp; },
     key(code) { return UI.onKey(code); },
     spotIds() { return G.spots.map((s) => s.id); },
     hide(id) { enterHide(id); },
