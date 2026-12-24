@@ -3,8 +3,15 @@ import { symbolDataURL, SYMBOLS_UI } from './symbols.js';
 
 const $ = (id) => document.getElementById(id);
 
+const ICON = {
+  key: '<svg viewBox="0 0 24 24" width="26" height="26"><circle cx="8.5" cy="8.5" r="4.2" fill="none" stroke="#d9b23a" stroke-width="2"/><path d="M11.6 11.6 L20 20 M17.2 17.2 L20 20" stroke="#d9b23a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  evidence: '<svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="#b8c6d8" stroke-width="1.8"/><path d="M8 8h8M8 12h8M8 16h5" stroke="#b8c6d8" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  tool: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M9 3h6l2 6v12H7V9z" fill="none" stroke="#cfc6b4" stroke-width="1.8"/><path d="M12 9v9" stroke="#f0d79a" stroke-width="2"/></svg>',
+  file: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="#d8b06a" stroke-width="1.8"/><path d="M14 3v4h4" fill="none" stroke="#d8b06a" stroke-width="1.8"/></svg>',
+};
+
 const SCREENS = ['scr-loading', 'scr-start', 'scr-chars', 'scr-settings', 'scr-pause',
-  'scr-clues', 'scr-dial', 'scr-keypad', 'scr-caught', 'scr-end'];
+  'scr-clues', 'scr-inventory', 'scr-dial', 'scr-keypad', 'scr-caught', 'scr-end'];
 
 export const UI = {
   el: {},
@@ -17,6 +24,7 @@ export const UI = {
     const ids = ['hud', 'objectiveText', 'toast', 'subtitle', 'prompt', 'promptText', 'dirArrow',
       'joy', 'joyKnob', 'btnInteract', 'btnRun', 'btnCrouch', 'btnAbility', 'btnPause',
       'hidebar', 'btnUnhide', 'flash', 'tab-quests', 'tab-evidence', 'tab-symbols',
+      'invgrid', 'invDetail', 'invXp', 'btnBag', 'xpChip',
       'dials', 'dialErr', 'btnDialOk', 'btnDialClose', 'keypad', 'codeView', 'keyErr',
       'btnKeyClose', 'endStats', 'btnContinue', 'btnStartGame'];
     for (const id of ids) this.el[id] = $(id);
@@ -52,6 +60,9 @@ export const UI = {
       };
     });
 
+    this.el.btnBag.onclick = () => h.onBag();
+    $('btnBagFromPause').onclick = () => h.onBag();
+    $('btnInvClose').onclick = () => h.onResume();
     this.el.btnInteract.onclick = () => h.onInteract();
     this.el.btnAbility.onclick = () => h.onAbility();
     this.el.btnCrouch.onclick = () => h.onCrouch();
@@ -85,8 +96,10 @@ export const UI = {
     $('setQuality').value = s.quality ?? 'mid';
     $('setVib').checked = s.vib ?? true;
     $('setFlash').checked = s.flash ?? false;
+    $('setBtn').value = s.btnSize ?? 1;
+    $('setHand').value = s.hand ?? 'right';
     const fire = () => h.onSettingsChange(this.readSettings());
-    ['setSens', 'setVol', 'setQuality', 'setVib', 'setFlash'].forEach((id) => {
+    ['setSens', 'setVol', 'setQuality', 'setVib', 'setFlash', 'setBtn', 'setHand'].forEach((id) => {
       $(id).oninput = fire; $(id).onchange = fire;
     });
   },
@@ -98,6 +111,8 @@ export const UI = {
       quality: $('setQuality').value,
       vib: $('setVib').checked,
       flash: $('setFlash').checked,
+      btnSize: parseFloat($('setBtn').value),
+      hand: $('setHand').value,
     };
   },
   applySettings(s) { this.settings = s; },
@@ -125,10 +140,16 @@ export const UI = {
   objective(txt) { this.el.objectiveText.textContent = txt; },
   prompt(txt) {
     const p = this.el.prompt;
-    if (!txt) { p.classList.add('hidden'); this.el.btnInteract.classList.add('hidden'); return; }
+    const b = this.el.btnInteract;
+    if (!txt) {
+      p.classList.add('hidden'); b.classList.add('hidden');
+      b.classList.remove('hot'); return;
+    }
     this.el.promptText.textContent = txt;
     p.classList.remove('hidden');
-    this.el.btnInteract.classList.remove('hidden');
+    b.classList.remove('hidden');
+    b.classList.add('hot');
+    b.innerHTML = `<span class="ico">✋</span><span class="lbl">تفاعل</span><span class="sub">${txt}</span>`;
   },
   hint(txt) {
     const h = $('hintBar');
@@ -144,6 +165,40 @@ export const UI = {
   },
   flash(alpha) {
     this.el.flash.style.background = `rgba(150,20,20,${alpha})`;
+  },
+
+  setXp(xp) {
+    const t = xp + ' نقطة';
+    if (this.el.xpChip) this.el.xpChip.textContent = t;
+    if (this.el.invXp) this.el.invXp.textContent = t;
+  },
+
+  inventory(items, xp) {
+    this.setXp(xp);
+    const g = this.el.invgrid;
+    g.innerHTML = '';
+    if (!items.length) {
+      g.innerHTML = '<div class="empty">مفيش حاجة في المخزون لسه.</div>';
+      this.el.invDetail.textContent = 'دوس على أي حاجة تشوف وصفها.';
+      return;
+    }
+    items.forEach((it) => {
+      const b = document.createElement('button');
+      b.className = 'invitem' + (it.used ? ' used' : '');
+      b.innerHTML = `<span class="ic">${ICON[it.type] || ICON.tool}</span>
+        <span class="nm">${it.title}</span>
+        ${it.used ? '<span class="badge">استُخدم</span>' : ''}`;
+      b.onclick = () => {
+        g.querySelectorAll('.invitem').forEach((x) => x.classList.remove('on'));
+        b.classList.add('on');
+        this.el.invDetail.innerHTML = `<b>${it.title}</b><div>${it.desc}</div>`
+          + (it.used ? '<div class="usednote">العنصر ده استُخدم خلاص.</div>' : '');
+        if (this.h.onClick) this.h.onClick();
+      };
+      g.appendChild(b);
+    });
+    const first = items[0];
+    this.el.invDetail.innerHTML = `<b>${first.title}</b><div>${first.desc}</div>`;
   },
 
   clues(state) {
