@@ -75,6 +75,7 @@ export const PROPS = [
   // ---- bath ----
   { id: 'tub',          x: 28.5, z: 25.0, w: 1.7, d: 2.4, h: 0.6, color: 0x33383a },
   { id: 'sink',         x: 25.2, z: 27.3, w: 1.0, d: 0.5, h: 0.9, color: 0x33383a },
+  { id: 'fusebox_mesh', x: 14.3, z: 4.6, w: 0.16, d: 0.85, h: 0.95, color: 0x2f343a },
 ];
 
 // wall decorations: pictures / mirrors / clocks / windows. No collision.
@@ -101,7 +102,7 @@ export const SPOTS = [
   { id: 'ev_photo',     label: 'صورة قديمة',         pos: [4.5, 0.5, 17.6],  r: 2.4 },
   { id: 'ev_note',      label: 'ورقة على الرخامة',   pos: [22.0, 0.95, 14.7], r: 2.6 },
   { id: 'ev_tape',      label: 'شريط كاسيت',         pos: [4.0, 0.6, 4.6],   r: 2.4 },
-  { id: 'ev_notebook',  label: 'دفتر قديم',          pos: [15.3, 0.45, 1.9], r: 2.6 },
+  { id: 'ev_notebook',  label: 'دفتر قديم',          pos: [15.3, 0.45, 1.9], r: 2.1 },
   { id: 'study_door',   label: 'باب المكتب',         pos: [17.9, 1.1, 8.0],  r: 3.0 },
   { id: 'gramophone',   label: 'الجرامافون',         pos: [23.2, 0.95, 4.2], r: 2.6 },
   { id: 'safe',         label: 'الخزنة',             pos: [29.1, 1.0, 8.2],  r: 2.6 },
@@ -109,6 +110,8 @@ export const SPOTS = [
   { id: 'hide_bed',     label: 'تحت السرير',         pos: [4.0, 0.3, 3.6],   r: 2.4 },
   { id: 'hide_crate',   label: 'الصندوق الكبير',     pos: [16.9, 0.8, 5.35], r: 2.4 },
   { id: 'front_door',   label: 'الباب الأمامي',      pos: [16.0, 1.2, 27.7], r: 2.8 },
+  { id: 'fuse',         label: 'درج الرخامة',        pos: [25.5, 0.95, 14.9], r: 2.6 },
+  { id: 'fusebox',      label: 'لوحة الكهربا',       pos: [14.75, 1.3, 4.6], r: 2.6 },
 ];
 
 // hiding spot definitions: where the camera goes, and where the player comes out
