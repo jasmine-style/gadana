@@ -209,6 +209,14 @@ export class AudioEngine {
     this._noiseBurst(0.25, 900, 3, 0.03, 'bandpass', pan);
   }
 
+  glass(pan = 0) {
+    if (!this.ready) return;
+    for (let i = 0; i < 5; i++) {
+      this._noiseBurst(0.09 + Math.random() * 0.1, 2600 + Math.random() * 3200, 3, 0.07, 'bandpass', pan);
+    }
+    this._tone(2400, 0.12, 0.05, 'triangle');
+  }
+
   locked() { this._tone(180, 0.09, 0.09 * this.sudden, 'square'); this._tone(120, 0.14, 0.08 * this.sudden, 'square'); }
   pickup() { this._tone(660, 0.12, 0.07, 'triangle'); setTimeout(() => this._tone(990, 0.18, 0.05, 'triangle'), 90); }
   click() { this._tone(1200, 0.05, 0.05, 'square'); }
