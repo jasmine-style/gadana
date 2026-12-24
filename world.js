@@ -282,6 +282,7 @@ export function buildWorld(scene, opts = {}) {
   }
 
   const wallItems = [];
+  const wallSegs = [];
   for (const L of lines.values()) {
     let segs = unionIntervals(L.intervals);
     for (const [oa, ob] of (L.openings || [])) segs = subtractInterval(segs, oa, ob);
@@ -295,6 +296,7 @@ export function buildWorld(scene, opts = {}) {
         L.o === 'h' ? L.at : (a + b) / 2
       );
       wallItems.push({ geo, matrix: mat });
+      wallSegs.push({ o: L.o, at: L.at, a, b });
       if (L.o === 'h') colliders.push({ minX: a, maxX: b, minZ: L.at - WALL_T / 2, maxZ: L.at + WALL_T / 2 });
       else colliders.push({ minX: L.at - WALL_T / 2, maxX: L.at + WALL_T / 2, minZ: a, maxZ: b });
     }
@@ -303,6 +305,44 @@ export function buildWorld(scene, opts = {}) {
   wallMesh.receiveShadow = true;
   wallMesh.castShadow = true;
   group.add(wallMesh);
+
+  const skirtItems = [];
+  for (const seg of wallSegs) {
+    const len = seg.b - seg.a;
+    if (len < 0.12) continue;
+    const geo = boxGeo(seg.o === 'h' ? len : 0.36, 0.16, seg.o === 'h' ? 0.36 : len, 1.2);
+    const m = new THREE.Matrix4().makeTranslation(
+      seg.o === 'h' ? (seg.a + seg.b) / 2 : seg.at,
+      0.08,
+      seg.o === 'h' ? seg.at : (seg.a + seg.b) / 2
+    );
+    skirtItems.push({ geo, matrix: m });
+  }
+  if (skirtItems.length) {
+    const skirt = new THREE.Mesh(mergeGeoms(skirtItems),
+      new THREE.MeshStandardMaterial({ color: 0x2a241d, roughness: 0.85, metalness: 0.03 }));
+    skirt.receiveShadow = true;
+    skirt.castShadow = true;
+    group.add(skirt);
+  }
+
+  const frameItems = [];
+  for (const op of OPENINGS) {
+    const t = 0.34, hgt = 2.5;
+    if (op.o === 'h') {
+      frameItems.push({ geo: boxGeo(t, hgt, t, 1), matrix: new THREE.Matrix4().makeTranslation(op.from, hgt / 2, op.at) });
+      frameItems.push({ geo: boxGeo(t, hgt, t, 1), matrix: new THREE.Matrix4().makeTranslation(op.to, hgt / 2, op.at) });
+      frameItems.push({ geo: boxGeo(op.to - op.from + t, 0.16, t, 1), matrix: new THREE.Matrix4().makeTranslation((op.from + op.to) / 2, hgt, op.at) });
+    } else {
+      frameItems.push({ geo: boxGeo(t, hgt, t, 1), matrix: new THREE.Matrix4().makeTranslation(op.at, hgt / 2, op.from) });
+      frameItems.push({ geo: boxGeo(t, hgt, t, 1), matrix: new THREE.Matrix4().makeTranslation(op.at, hgt / 2, op.to) });
+      frameItems.push({ geo: boxGeo(t, 0.16, op.to - op.from + t, 1), matrix: new THREE.Matrix4().makeTranslation(op.at, hgt, (op.from + op.to) / 2) });
+    }
+  }
+  const framesMesh = new THREE.Mesh(mergeGeoms(frameItems),
+    new THREE.MeshStandardMaterial({ color: 0x231c15, roughness: 0.8, metalness: 0.04 }));
+  framesMesh.castShadow = true; framesMesh.receiveShadow = true;
+  group.add(framesMesh);
 
   /* ---- furniture ---- */
   const propItems = new Map(); // color -> items
@@ -598,35 +638,62 @@ export function buildCharacter(kind) {
 /* ------------------------------------------------------------------ */
 export function buildCreature() {
   const g = new THREE.Group();
-  const dark = new THREE.MeshLambertMaterial({ color: 0x090a0d });
-  const darker = new THREE.MeshLambertMaterial({ color: 0x05060a });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x07080b, roughness: 0.96, metalness: 0 });
+  const darker = new THREE.MeshStandardMaterial({ color: 0x040508, roughness: 1, metalness: 0 });
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x0a0b10, roughness: 1, metalness: 0, side: THREE.DoubleSide });
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 1.15, 8), dark);
-  torso.position.y = 1.35; g.add(torso);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.27, 1.3, 10), dark);
+  torso.position.y = 1.45; torso.rotation.x = 0.12; g.add(torso);
 
-  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), dark);
-  shoulders.position.y = 1.9; shoulders.scale.set(1, 0.7, 0.8); g.add(shoulders);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 9), dark);
+  shoulders.position.set(0, 2.08, 0.05); shoulders.scale.set(1.05, 0.62, 0.85); g.add(shoulders);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), darker);
-  head.position.y = 2.08; head.scale.set(0.85, 1.2, 0.9); g.add(head);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.22, 7), darker);
+  neck.position.set(0, 2.16, 0.09); neck.rotation.x = 0.3; g.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 11), darker);
+  head.position.set(0, 2.24, 0.16); head.scale.set(0.85, 1.15, 0.92); g.add(head);
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3322 });
   const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), eyeMat);
-  eyeL.position.set(0.055, 2.1, 0.125); g.add(eyeL);
+  eyeL.position.set(0.055, 2.26, 0.28); g.add(eyeL);
   const eyeR = eyeL.clone(); eyeR.position.x = -0.055; g.add(eyeR);
+  const glow = new THREE.PointLight(0xff2a18, 1.1, 2.4, 2);
+  glow.position.set(0, 2.26, 0.3); g.add(glow);
 
-  const armGeo = new THREE.CylinderGeometry(0.05, 0.035, 1.25, 6);
+  const armGeo = new THREE.CylinderGeometry(0.055, 0.032, 1.55, 7);
   const armL = new THREE.Mesh(armGeo, dark);
-  armL.position.set(0.3, 1.28, 0); armL.rotation.z = 0.12; g.add(armL);
+  armL.position.set(0.31, 1.28, 0.02); armL.rotation.z = 0.1; g.add(armL);
   const armR = new THREE.Mesh(armGeo, dark);
-  armR.position.set(-0.3, 1.28, 0); armR.rotation.z = -0.12; g.add(armR);
+  armR.position.set(-0.31, 1.28, 0.02); armR.rotation.z = -0.1; g.add(armR);
+  const clawGeo = new THREE.ConeGeometry(0.05, 0.16, 5);
+  const clawL = new THREE.Mesh(clawGeo, darker); clawL.position.set(0.36, 0.5, 0.05); clawL.rotation.x = Math.PI; g.add(clawL);
+  const clawR = clawL.clone(); clawR.position.x = -0.36; g.add(clawR);
 
-  const legGeo = new THREE.CylinderGeometry(0.07, 0.05, 0.95, 6);
-  const legL = new THREE.Mesh(legGeo, dark); legL.position.set(0.11, 0.48, 0); g.add(legL);
-  const legR = new THREE.Mesh(legGeo, dark); legR.position.set(-0.11, 0.48, 0); g.add(legR);
+  const legGeo = new THREE.CylinderGeometry(0.07, 0.045, 1.0, 6);
+  const legL = new THREE.Mesh(legGeo, dark); legL.position.set(0.12, 0.5, 0); g.add(legL);
+  const legR = new THREE.Mesh(legGeo, dark); legR.position.set(-0.12, 0.5, 0); g.add(legR);
+
+  for (let i = 0; i < 5; i++) {
+    const w = 0.22 + Math.random() * 0.14;
+    const h = 0.9 + Math.random() * 0.7;
+    const geo = new THREE.PlaneGeometry(w, h, 2, 5);
+    const pos = geo.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const y = pos.getY(v);
+      if (y < -h / 2 + 0.01) pos.setY(v, y + (Math.random() - 0.6) * 0.28);
+      pos.setZ(v, Math.sin((pos.getX(v) / w) * 3.1) * 0.02);
+    }
+    geo.computeVertexNormals();
+    const rag = new THREE.Mesh(geo, cloth);
+    const a = (i / 5) * Math.PI * 2;
+    rag.position.set(Math.cos(a) * 0.24, 1.6 - h * 0.1, Math.sin(a) * 0.18);
+    rag.rotation.y = -a;
+    rag.rotation.x = 0.06;
+    g.add(rag);
+  }
 
   g.userData.parts = { armL, armR, legL, legR, head };
-  g.scale.set(1, 1, 1);
   return g;
 }
 
