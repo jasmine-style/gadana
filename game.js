@@ -105,10 +105,11 @@ const G = {
   prev: 'menu',
   quality: 'mid', sens: 1, vib: true, reduceFlash: false,
   character: null,
-  flags: { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, projectTaken: false, creatureActive: false },
+  flags: { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, projectTaken: false, powerOn: false, creatureActive: false },
   evidence: [],
   symbols: {},
   items: [],
+  torchOn: true,
   xp: 0,
   rooms: [],
   checkpoint: 'cp0',
@@ -151,6 +152,8 @@ const ITEMS = {
   ev_note: { type: 'evidence', title: 'ورقة المطبخ', desc: '«مشروع الجدانة ما اتدفنش. اللي بنى البيت عارف كل حاجة.»' },
   ev_tape: { type: 'evidence', title: 'شريط كاسيت', desc: 'شريط مكتوب عليه بخط اليد: تسجيل ٧ — متسمعش لوحدك.' },
   ev_notebook: { type: 'evidence', title: 'دفتر قديم', desc: 'دفتر بحسابات قديمة، وفيه صفحة مقطوعة بالطول.' },
+  bottle: { type: 'tool', title: 'زجاجة فاضية', desc: 'زجاجة ممكن ترميها بعيد. صوت كسرها بيشد الكائن لمكان تاني.' },
+  fuse: { type: 'tool', title: 'فيوز', desc: 'فيوز سليم لقيته في درج المطبخ. لوحة الكهربا في المخزن محتاجاه.' },
   ev_project: { type: 'file', title: 'ملف المشروع', desc: 'الملف اللي كل حاجة كانت بتدور عليه. جوّاه أسماء وتواريخ ومخطط البيت.' },
 };
 
@@ -165,7 +168,7 @@ const CODE = '371';
 /* ================= save / load ================= */
 function snapshot() {
   return {
-    v: 2, character: G.character, flags: { ...G.flags }, evidence: G.evidence.slice(),
+    v: 3, torchOn: G.torchOn, character: G.character, flags: { ...G.flags }, evidence: G.evidence.slice(),
     symbols: { ...G.symbols }, items: G.items.map((i) => ({ ...i })), xp: G.xp, rooms: G.rooms.slice(),
     checkpoint: G.checkpoint, elapsed: G.elapsed,
     pos: [P.pos.x, P.pos.z], yaw: P.yaw,
@@ -186,6 +189,7 @@ function applySave(s) {
   G.evidence = (s.evidence || []).slice();
   G.symbols = { ...(s.symbols || {}) };
   G.items = (s.items || []).map((i) => ({ ...i }));
+  G.torchOn = s.torchOn !== false;
   G.xp = s.xp || 0;
   G.rooms = (s.rooms || []).slice();
   UI.setXp(G.xp);
@@ -466,7 +470,7 @@ function updateCreature(dt) {
   const toP = { x: (px - C.pos.x) / (dist || 1), z: (pz - C.pos.z) / (dist || 1) };
   const fwd = creatureFwd();
   const dot = fwd.x * toP.x + fwd.z * toP.z;
-  const viewDist = P.crouch ? 7.5 : 15;
+  const viewDist = (P.crouch ? 7.5 : 15) * (G.torchOn ? 1.15 : 0.65);
   const canSee = !P.hidden && dist < viewDist && dot > 0.45 && !blockedByWall(C.pos.x, C.pos.z, px, pz);
 
   if (canSee) { C.seenT += dt; C.sees = true; } else { C.seenT = 0; C.sees = false; }
@@ -494,7 +498,7 @@ function updateCreature(dt) {
     speed = 0;
     target = C.lastKnown;
     if (target) C.yaw = Math.atan2(target.x - C.pos.x, target.z - C.pos.z);
-    if (C.t > 2.2) { C.state = 'search'; C.t = 0; C.searchArrived = false; C.path = findPath(C.pos.x, C.pos.z, C.lastKnown.x, C.lastKnown.z); C.pi = 0; }
+    if (C.t > 1.5) { C.state = 'search'; C.t = 0; C.searchArrived = false; C.path = findPath(C.pos.x, C.pos.z, C.lastKnown.x, C.lastKnown.z); C.pi = 0; }
   } else if (C.state === 'search') {
     speed = 1.9;
     if (C.lastKnown && !C.searchArrived) {
@@ -520,6 +524,7 @@ function updateCreature(dt) {
     if (P.hidden && dist < 3.6) {
       C.hideT = (C.hideT || 0) + dt;
       if (C.hideT > 5.5) { caught(); return; }
+      if (C.hideT > 1 && C.hideT < 1.1) { audio.growl(0, 1.4); UI.subtitle('حاسس بيك… ما تتحركش.', 2200); }
     } else C.hideT = 0;
   } else if (C.state === 'return') {
     speed = 1.5;
@@ -697,8 +702,37 @@ function openStudyDoor(instant) {
   audio.door();
 }
 
+function applyTorch() {
+  flash.intensity = G.torchOn ? 82 : 0;
+  fill.intensity = G.torchOn ? 1.4 : 0.22;
+  UI.torch(G.torchOn);
+}
+function toggleTorch() {
+  if (G.mode !== 'playing') return;
+  G.torchOn = !G.torchOn;
+  applyTorch();
+  audio.click();
+  UI.toast(G.torchOn ? 'الكشاف شغال — باين من بعيد.' : 'الكشاف مقفول — أخفى ليك.', 2000);
+  save();
+}
+function throwBottle() {
+  if (G.mode !== 'playing') return;
+  if (!hasItem('bottle')) { UI.toast('مفيش زجاجة معاك.'); return; }
+  const it = G.items.find((i) => i.id === 'bottle');
+  if (it && it.used) { UI.toast('الزجاجة اتكسرت خلاص.'); return; }
+  useItem('bottle');
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  let tx = P.pos.x + fx * 7, tz = P.pos.z + fz * 7;
+  [tx, tz] = nearestWalkable(tx, tz);
+  audio.glass();
+  noise(tx, tz, 26);
+  UI.bottle(false);
+  UI.toast('الزجاجة اتكسرت بعيد — الكائن سمعها واتجه ناحيتها.', 2600);
+  save();
+}
+
 function doInteract() {
-  const s = G.near || nearestSpot();
+  const s = nearestSpot() || G.near;
   if (!s) return;
   const id = s.id;
   if (id === 'cabinet') {
@@ -733,6 +767,11 @@ function doInteract() {
     return;
   }
   if (id === 'gramophone') {
+    if (!G.flags.powerOn) {
+      audio.locked();
+      UI.toast('الجرامافون مش واصل بكهربا. لوحة الكهربا في المخزن.', 3000);
+      return;
+    }
     if (G.flags.gramo) { audio.gramophone(); playWhisper(); return; }
     G.flags.gramo = true;
     addItem('cylinder');
@@ -756,6 +795,30 @@ function doInteract() {
     if (G.flags.projectTaken) { UI.toast('خدت كل حاجة من الخزنة.'); return; }
     G.mode = 'keypad';
     UI.openKeypad();
+    return;
+  }
+  if (id === 'fuse') {
+    if (hasItem('fuse')) { UI.toast('خدت الفيوز خلاص.'); return; }
+    addItem('fuse');
+    s.used = true;
+    audio.pickup();
+    gainXp(20, 'لقيت الفيوز');
+    UI.toast('خدت فيوز سليم.', 2200);
+    return;
+  }
+  if (id === 'fusebox') {
+    if (G.flags.powerOn) { UI.toast('الكهربا شغالة.'); return; }
+    if (!hasItem('fuse')) {
+      audio.locked();
+      UI.toast('الفيوز محروق. دوّر على فيوز جديد (جرّب درج المطبخ).', 3000);
+      return;
+    }
+    G.flags.powerOn = true;
+    useItem('fuse');
+    audio.success();
+    gainXp(60, 'رجّعت الكهربا');
+    UI.toast('الكهربا رجعت. النور بقى بيشتغل في المكتب.', 3000);
+    setCheckpoint('cp3');
     return;
   }
   if (id === 'front_door') {
@@ -877,7 +940,9 @@ function endChapter() {
   if (G.mode === 'end') return;
   G.mode = 'end';
   G.flags.exited = true;
-  G.xp += 150;
+  const truth = G.evidence.length >= 5;
+  G.ending = truth ? 'نهاية الحقيقة' : 'نهاية الهروب';
+  G.xp += truth ? 200 : 150;
   UI.setXp(G.xp);
   audio.success();
   save();
@@ -891,7 +956,8 @@ function endChapter() {
     ['الغرف اللي دخلتها', `${G.rooms.length} من 8`],
     ['العناصر', `${G.items.length}`],
     ['الوقت', `${mins} دقيقة ${secs} ثانية`],
-    ['مكافأة إتمام الفصل', '+150 نقطة'],
+    ['النهاية', G.ending],
+    ['مكافأة إتمام الفصل', truth ? '+200 نقطة' : '+150 نقطة'],
   ]);
 }
 
@@ -914,6 +980,7 @@ function checkObjectives() {
   let txt = 'ادخل البيت وافتح خزانة البهو.';
   if (f.cabinetOpen && !f.keyTaken) txt = 'خد المفتاح من الخزانة.';
   else if (f.keyTaken && !f.studyOpen) txt = 'افتح باب المكتب بالمفتاح.';
+  else if (f.studyOpen && !f.powerOn) txt = 'رجّع الكهربا: فيوز من درج المطبخ، وبعدين لوحة الكهربا في المخزن.';
   else if (f.studyOpen && !f.gramo) txt = 'شغّل الجرامافون في المكتب واسمع الكود.';
   else if (f.gramo && !f.safeOpen) txt = 'افتح خزنة المكتب بالكود.';
   else if (f.safeOpen && !f.projectTaken) txt = 'خد ملف المشروع من الخزنة.';
@@ -928,6 +995,7 @@ function questList() {
     { text: 'لاقي الرموز الأربعة وافتح خزانة البهو', done: f.cabinetOpen },
     { text: 'خد المفتاح الأول', done: f.keyTaken },
     { text: 'افتح باب المكتب', done: f.studyOpen },
+    { text: 'رجّع الكهربا للبيت', done: f.powerOn },
     { text: 'شغّل الجرامافون واعرف الكود', done: f.gramo },
     { text: 'افتح الخزنة', done: f.safeOpen },
     { text: 'خد ملف المشروع', done: f.projectTaken },
@@ -952,9 +1020,10 @@ function setMode(m, screen) {
 }
 
 function newGame() {
-  G.flags = { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, projectTaken: false, creatureActive: false };
+  G.flags = { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, projectTaken: false, powerOn: false, creatureActive: false };
   G.evidence = []; G.symbols = {}; G.checkpoint = 'cp0'; G.elapsed = 0; G.character = null;
-  G.items = [{ id: 'flashlight', used: false }]; G.xp = 0; G.rooms = [];
+  G.items = [{ id: 'flashlight', used: false }, { id: 'bottle', used: false }]; G.xp = 0; G.rooms = [];
+  G.torchOn = true;
   P.pos.set(START_POS[0], 0, START_POS[2]); P.yaw = START_YAW; P.pitch = 0; P.hidden = null;
   P.abilityUntil = 0; P.abilityReady = 0;
   P.hidden = null;
@@ -992,6 +1061,8 @@ function startPlaying() {
   G.mode = 'playing';
   audio.init(); audio.resume();
   UI.setXp(G.xp);
+  applyTorch();
+  UI.bottle(hasItem('bottle') && !(G.items.find((i) => i.id === 'bottle') || {}).used);
   checkObjectives();
   refreshPrompt();
   UI.toast('اتحرك بالعصا. بُص بالسحب على الشاشة.', 3600);
@@ -1078,6 +1149,8 @@ function bindInput() {
     if (k === 'e' && G.mode === 'playing') doInteract();
     if (k === 'q' && G.mode === 'playing') useAbility();
     if (k === 'i' && ['playing', 'paused'].indexOf(G.mode) >= 0) openBag();
+    if (k === 'f') toggleTorch();
+    if (k === 'g') throwBottle();
     if (k === 'escape') {
       if (G.mode === 'playing') pauseGame();
       else if (G.mode === 'paused') resumeGame();
@@ -1138,6 +1211,8 @@ function wireUI() {
     onResume: resumeGame,
     onClues: () => { G.mode = 'clues'; refreshClues(); UI.show('scr-clues'); },
     onBag: openBag,
+    onTorch: toggleTorch,
+    onThrow: throwBottle,
     onMenu: () => { save(); G.mode = 'menu'; UI.showHud(false); UI.show('scr-start'); refreshContinue(); },
     onInteract: doInteract,
     onAbility: useAbility,
