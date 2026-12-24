@@ -132,6 +132,34 @@ function ceilTexture() {
   return t;
 }
 
+function tileTexture() {
+  const c = cv(256, 256), x = c.getContext('2d');
+  x.fillStyle = '#3a3a38'; x.fillRect(0, 0, 256, 256);
+  const n = 4, s = 256 / n;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const v = 42 + Math.random() * 16;
+      x.fillStyle = `rgb(${v + 6},${v + 5},${v})`;
+      x.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
+      x.strokeStyle = 'rgba(10,9,8,.55)'; x.lineWidth = 3;
+      x.strokeRect(i * s + 3, j * s + 3, s - 6, s - 6);
+      // grime in the corners
+      const g = x.createRadialGradient(i * s + s / 2, j * s + s / 2, 4, i * s + s / 2, j * s + s / 2, s * 0.7);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(12,10,8,.35)');
+      x.fillStyle = g; x.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
+    }
+  }
+  for (let i = 0; i < 500; i++) {
+    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.25})`;
+    x.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* ------------------------------------------------------------------ */
 /* symbol drawing (canvas) — used on decor and in the UI               */
 /* ------------------------------------------------------------------ */
@@ -200,23 +228,26 @@ export function buildWorld(scene, opts = {}) {
   const wallTex = wallTexture();
   const floorTex = floorTexture();
   const ceilTex = ceilTexture();
+  const tileTex = tileTexture();
   if (quality === 'low') { wallTex.anisotropy = 1; floorTex.anisotropy = 1; }
 
-  const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
-  const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, bumpMap: wallTex, bumpScale: 0.09, roughness: 0.96, metalness: 0.02 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, bumpMap: floorTex, bumpScale: 0.05, roughness: 0.72, metalness: 0.06 });
+  const tileMat = new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.04, roughness: 0.55, metalness: 0.05 });
   const ceilMat = new THREE.MeshLambertMaterial({ map: ceilTex });
 
   /* ---- floors & ceilings ---- */
-  const floorItems = [], ceilItems = [];
+  const floorItems = [], tileItems = [], ceilItems = [];
   for (const r of ROOMS) {
     const [x1, z1, x2, z2] = r.rect;
     const w = x2 - x1, d = z2 - z1;
     const fg = new THREE.PlaneGeometry(w, d);
     fg.rotateX(-Math.PI / 2);
     const fuv = fg.attributes.uv;
-    for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fuv.getX(i) * w / 2.6, fuv.getY(i) * d / 2.6);
+    const uvS = (r.id === 'kitchen' || r.id === 'bath') ? 1.6 : 2.6;
+    for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fuv.getX(i) * w / uvS, fuv.getY(i) * d / uvS);
     const fm = new THREE.Matrix4().makeTranslation(x1 + w / 2, 0, z1 + d / 2);
-    floorItems.push({ geo: fg, matrix: fm });
+    (r.id === 'kitchen' || r.id === 'bath' ? tileItems : floorItems).push({ geo: fg, matrix: fm });
 
     const cg = new THREE.PlaneGeometry(w, d);
     cg.rotateX(Math.PI / 2);
@@ -224,9 +255,13 @@ export function buildWorld(scene, opts = {}) {
     ceilItems.push({ geo: cg, matrix: cm });
   }
   const floorMesh = new THREE.Mesh(mergeGeoms(floorItems), floorMat);
-  floorMesh.receiveShadow = false;
+  floorMesh.receiveShadow = true;
   group.add(floorMesh);
+  const tileMesh = new THREE.Mesh(mergeGeoms(tileItems), tileMat);
+  tileMesh.receiveShadow = true;
+  group.add(tileMesh);
   const ceilMesh = new THREE.Mesh(mergeGeoms(ceilItems), ceilMat);
+  ceilMesh.receiveShadow = false;
   group.add(ceilMesh);
 
   /* ---- walls: union per line, then subtract openings ---- */
@@ -265,6 +300,8 @@ export function buildWorld(scene, opts = {}) {
     }
   }
   const wallMesh = new THREE.Mesh(mergeGeoms(wallItems), wallMat);
+  wallMesh.receiveShadow = true;
+  wallMesh.castShadow = true;
   group.add(wallMesh);
 
   /* ---- furniture ---- */
@@ -279,7 +316,9 @@ export function buildWorld(scene, opts = {}) {
     }
   }
   for (const [color, items] of propItems) {
-    const mesh = new THREE.Mesh(mergeGeoms(items), new THREE.MeshLambertMaterial({ color }));
+    const mesh = new THREE.Mesh(mergeGeoms(items), new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0.05 }));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     group.add(mesh);
   }
 
@@ -397,6 +436,7 @@ export function buildWorld(scene, opts = {}) {
         g.add(nMesh);
       }
     }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     group.add(g);
     decorMeshes[d.id] = g;
   }
@@ -452,12 +492,13 @@ export function buildWorld(scene, opts = {}) {
 
   /* ---- the creature ---- */
   const creature = buildCreature();
+  creature.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   creature.visible = false;
   scene.add(creature);
 
   return {
     group, colliders, doors, decorMeshes, lights, flickers, creature,
-    wallMat, floorMat, ceilMat, wallTex, floorTex, ceilTex,
+    wallMat, floorMat, tileMat, ceilMat, wallTex, floorTex, ceilTex, tileTex,
     doll,
   };
 }
