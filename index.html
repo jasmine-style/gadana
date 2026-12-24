@@ -16,7 +16,8 @@
 <!-- ================= HUD ================= -->
 <div id="hud" class="hidden">
   <div id="topbar">
-    <div id="objective"><span class="k">المهمة</span><div id="objectiveText">—</div></div>
+    <div id="objective"><span class="k">المهمة</span><div id="objectiveText">—</div><div id="xpChip">٠ نقطة</div></div>
+    <button id="btnBag" class="iconbtn" aria-label="المخزون">🎒</button>
     <button id="btnPause" class="iconbtn" aria-label="إيقاف">❚❚</button>
   </div>
 
@@ -105,6 +106,13 @@
         <option value="high">عالية</option>
       </select>
     </label>
+    <label class="row"><span>حجم الأزرار</span><input type="range" id="setBtn" min="0.8" max="1.4" step="0.1" value="1" /></label>
+    <label class="row"><span>مكان التحكم</span>
+      <select id="setHand">
+        <option value="right">العصا شمال والأزرار يمين</option>
+        <option value="left">العصا يمين والأزرار شمال</option>
+      </select>
+    </label>
     <label class="row"><span>اهتزاز الموبايل</span><input type="checkbox" id="setVib" checked /></label>
     <label class="row"><span>تقليل الوميض</span><input type="checkbox" id="setFlash" /></label>
     <div class="panelbtns">
@@ -119,6 +127,7 @@
     <h2>إيقاف مؤقت</h2>
     <div class="pausemenu">
       <button class="btn primary" id="btnResume">متابعة</button>
+      <button class="btn" id="btnBagFromPause">المخزون</button>
       <button class="btn" id="btnCluesFromPause">الأدلة والمهام</button>
       <button class="btn" id="btnSettingsFromPause">الإعدادات</button>
       <button class="btn ghost" id="btnMenuFromPause">القائمة الرئيسية</button>
@@ -139,6 +148,16 @@
     <div class="tabbody hidden" id="tab-evidence"></div>
     <div class="tabbody hidden" id="tab-symbols"></div>
     <div class="panelbtns"><button class="btn primary" id="btnCluesClose">رجوع للعب</button></div>
+  </div>
+</div>
+
+<!-- ================= INVENTORY ================= -->
+<div id="scr-inventory" class="screen hidden">
+  <div class="panel wide">
+    <h2>المخزون <span id="invXp" class="xpchip">٠ نقطة</span></h2>
+    <div class="invgrid" id="invgrid"></div>
+    <div class="invdD" id="invDetail">دوس على أي حاجة تشوف وصفها.</div>
+    <div class="panelbtns"><button class="btn primary" id="btnInvClose">رجوع للعب</button></div>
   </div>
 </div>
 
