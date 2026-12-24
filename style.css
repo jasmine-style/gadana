@@ -187,12 +187,12 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #scr-chars{justify-content:center;gap:8px}
   .charshead{padding-top:0}
   .charsub{font-size:11.5px;margin-top:2px}
-  .charcards{max-width:620px;gap:8px}
+  .charcards{max-width:470px;gap:8px}
   .charcard{min-height:0;padding:7px 8px;gap:3px}
   .cname{font-size:15px}
   .cdesc{font-size:11px}
   .cabil{font-size:10.5px;line-height:1.45}
-  .charsfoot{max-width:620px;padding-bottom:0}
+  .charsfoot{max-width:470px;padding-bottom:0}
   .charsfoot .btn{padding:9px 12px;font-size:14px}
 
   .panel{padding:12px 14px;max-height:94vh;width:min(520px,94vw)}
