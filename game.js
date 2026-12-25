@@ -4,7 +4,8 @@ import {
   ROOMS, PROPS, SPOTS, HIDES, SYMBOLS, DIAL_ANSWER, START_POS, START_YAW,
   CREATURE_SPAWN, PATROL_NODES, CHECKPOINTS
 } from './level.js';
-import { buildWorld, buildCharacter, symbolDataURL } from './world.js';
+import { buildWorld, symbolDataURL } from './world.js';
+import { buildRiggedCharacter, animateRig } from './character.js';
 import { addDetails } from './details.js';
 import { AudioEngine } from './audio.js';
 import { UI } from './ui.js';
@@ -20,6 +21,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -44,6 +47,13 @@ camera.add(flashTarget);
 flash.target = flashTarget;
 const fill = new THREE.PointLight(0xffe9c4, 1.6, 6, 2);
 camera.add(fill);
+fill.layers.enable(1);
+camera.layers.enable(1);
+/* the player model lives on layer 1 so the flashlight does not blow it out */
+const charLight = new THREE.PointLight(0xffe4c2, 0.45, 6, 2);
+charLight.position.set(0.40, 0.80, 0.90);
+charLight.layers.set(1);
+camera.add(charLight);
 const moon = new THREE.DirectionalLight(0x7f96c8, 0.55);
 moon.position.set(-14, 22, 10);
 scene.add(moon);
@@ -73,27 +83,31 @@ const floorShow = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32),
   new THREE.MeshBasicMaterial({ color: 0x0d0d14 }));
 floorShow.rotation.x = -Math.PI / 2;
 showScene.add(floorShow);
-const omarModel = buildCharacter('omar');
-omarModel.position.set(-0.62, 0, 0);
-showScene.add(omarModel);
-const doushaModel = buildCharacter('dousha');
-doushaModel.position.set(0.62, 0, 0);
-showScene.add(doushaModel);
+let p1Rig = buildRiggedCharacter('p1');
+p1Rig.mesh.position.set(-0.62, 0, 0);
+p1Rig.mesh.rotation.y = Math.PI + 0.2;
+showScene.add(p1Rig.mesh);
+let p2Rig = buildRiggedCharacter('p2');
+p2Rig.mesh.position.set(0.62, 0, 0);
+p2Rig.mesh.rotation.y = Math.PI - 0.2;
+showScene.add(p2Rig.mesh);
+let p1Model = p1Rig.mesh;
+let p2Model = p2Rig.mesh;
 
 function frameShowcase() {
   const a = window.innerWidth / Math.max(1, window.innerHeight);
   if (a > 1.25) {
     showCam.position.set(0, 1.28, 3.75);
     showCam.lookAt(0, 1.02, 0);
-    omarModel.position.set(-1.12, 0, 0);
-    doushaModel.position.set(1.12, 0, 0);
-    omarModel.rotation.y = 0.28;
-    doushaModel.rotation.y = -0.28;
+    p1Model.position.set(-1.12, 0, 0);
+    p2Model.position.set(1.12, 0, 0);
+    p1Model.rotation.y = 0.28;
+    p2Model.rotation.y = -0.28;
   } else {
     showCam.position.set(0, 1.72, 6.5);
     showCam.lookAt(0, 0.72, 0);
-    omarModel.position.set(-0.62, 0, 0);
-    doushaModel.position.set(0.62, 0, 0);
+    p1Model.position.set(-0.62, 0, 0);
+    p2Model.position.set(0.62, 0, 0);
   }
   showCam.updateProjectionMatrix();
 }
@@ -109,7 +123,14 @@ const G = {
   evidence: [],
   symbols: {},
   items: [],
+  view: 'third',
+  avatar: null,
   torchOn: true,
+  modelStyle: 'rig',
+  digits: { wardrobe: false, gramophone: false, kitchen: false },
+  stare: { budget: 1, taught: false },
+  pick: null,
+  idleT: 0,
   xp: 0,
   rooms: [],
   checkpoint: 'cp0',
@@ -138,7 +159,7 @@ let frameCount = 0;
 
 /* ================= evidence / clues ================= */
 const EVIDENCE = {
-  ev_photo: { title: 'صورة قديمة', desc: 'صورة لعمر ودوشة وأبونا واقفين قدام البيت، مكتوب عليها ٢٠٠٩.' },
+  ev_photo: { title: 'صورة قديمة', desc: 'صورة للاعب 1 ولاعب 2 وأبونا واقفين قدام البيت، مكتوب عليها ٢٠٠٩.' },
   ev_note: { title: 'ورقة على رخامة المطبخ', desc: '«مشروع الجدانة ما اتدفنش. اللي بنى البيت عارف كل حاجة.»' },
   ev_tape: { title: 'شريط كاسيت', desc: 'شريط مكتوب عليه بخط اليد: تسجيل ٧ — متسمعش لوحدك.' },
   ev_notebook: { title: 'دفتر قديم', desc: 'دفتر بحسابات قديمة، وفيه صفحة مقطوعة بالطول.' },
@@ -148,12 +169,15 @@ const ITEMS = {
   flashlight: { type: 'tool', title: 'كشاف', desc: 'كشاف يدوي قديم. بطاريته ضعيفة، بس لسه بينوّر قدامك.' },
   key1: { type: 'key', title: 'المفتاح الأول', desc: 'مفتاح نحاسي قديم لقيته في خزانة البهو. بيفتح باب المكتب.' },
   cylinder: { type: 'tool', title: 'أسطوانة الجرامافون', desc: 'أسطوانة مسجّلة بصوت واطي. شغّلتها على جرامافون المكتب.' },
-  ev_photo: { type: 'evidence', title: 'صورة قديمة', desc: 'صورة لعمر ودوشة وأبونا واقفين قدام البيت، مكتوب عليها ٢٠٠٩.' },
+  ev_photo: { type: 'evidence', title: 'صورة قديمة', desc: 'صورة للاعب 1 ولاعب 2 وأبونا واقفين قدام البيت، مكتوب عليها ٢٠٠٩.' },
   ev_note: { type: 'evidence', title: 'ورقة المطبخ', desc: '«مشروع الجدانة ما اتدفنش. اللي بنى البيت عارف كل حاجة.»' },
   ev_tape: { type: 'evidence', title: 'شريط كاسيت', desc: 'شريط مكتوب عليه بخط اليد: تسجيل ٧ — متسمعش لوحدك.' },
   ev_notebook: { type: 'evidence', title: 'دفتر قديم', desc: 'دفتر بحسابات قديمة، وفيه صفحة مقطوعة بالطول.' },
   bottle: { type: 'tool', title: 'زجاجة فاضية', desc: 'زجاجة ممكن ترميها بعيد. صوت كسرها بيشد الكائن لمكان تاني.' },
   fuse: { type: 'tool', title: 'فيوز', desc: 'فيوز سليم لقيته في درج المطبخ. لوحة الكهربا في المخزن محتاجاه.' },
+  fuse_burnt: { type: 'tool', title: 'فيوز محروق', desc: 'فيوز محروق من درج المطبخ، السلك اللي جوّاه مقطوع. لو معاك سلك نحاسي ينفع يتصلّح.' },
+  wire: { type: 'tool', title: 'سلك نحاسي', desc: 'لفة سلك نحاسي رقيق من المخزن. يصلّح الفيوز المحروق، وينفع كمان تفتح بيه حاجة متسمّرة.' },
+  fuse_fixed: { type: 'tool', title: 'فيوز متصلّح', desc: 'الفيوز المحروق اتلفّ حواليه سلك نحاسي. بقى شغّال.' },
   ev_project: { type: 'file', title: 'ملف المشروع', desc: 'الملف اللي كل حاجة كانت بتدور عليه. جوّاه أسماء وتواريخ ومخطط البيت.' },
 };
 
@@ -163,12 +187,14 @@ const SYMBOL_INFO = {
   hand: { where: 'على العروسة في المخزن' },
   eye: { where: 'على ساعة الحيط في المطبخ' },
 };
-const CODE = '371';
+const CODE = '942';
+const SAFE_RULE = 'مرتّبين من الكبير للصغير';
 
 /* ================= save / load ================= */
 function snapshot() {
   return {
-    v: 3, torchOn: G.torchOn, character: G.character, flags: { ...G.flags }, evidence: G.evidence.slice(),
+    v: 6, view: G.view, torchOn: G.torchOn, modelStyle: G.modelStyle, character: G.character,
+    digits: { ...G.digits }, stare: { budget: G.stare.budget, taught: G.stare.taught }, flags: { ...G.flags }, evidence: G.evidence.slice(),
     symbols: { ...G.symbols }, items: G.items.map((i) => ({ ...i })), xp: G.xp, rooms: G.rooms.slice(),
     checkpoint: G.checkpoint, elapsed: G.elapsed,
     pos: [P.pos.x, P.pos.z], yaw: P.yaw,
@@ -184,12 +210,16 @@ function readSave() {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return null; }
 }
 function applySave(s) {
-  G.character = s.character || 'omar';
+  G.character = (s.character === 'omar' ? 'p1' : s.character === 'dousha' ? 'p2' : s.character) || 'p1';
   G.flags = { cabinetOpen: false, keyTaken: false, studyOpen: false, gramo: false, safeOpen: false, creatureActive: false, ...(s.flags || {}) };
   G.evidence = (s.evidence || []).slice();
   G.symbols = { ...(s.symbols || {}) };
   G.items = (s.items || []).map((i) => ({ ...i }));
   G.torchOn = s.torchOn !== false;
+  G.modelStyle = s.modelStyle === 'glb' ? 'glb' : 'rig';
+  if (s.digits) G.digits = { wardrobe: false, gramophone: false, kitchen: false, ...s.digits };
+  if (s.stare) G.stare = { budget: 1, taught: false, ...s.stare };
+  G.view = s.view || 'third';
   G.xp = s.xp || 0;
   G.rooms = (s.rooms || []).slice();
   UI.setXp(G.xp);
@@ -375,6 +405,7 @@ let lookDrag = null;
 
 function updatePlayer(dt) {
   if (P.hidden) {
+    if (G.avatar) G.avatar.mesh.visible = false;
     camera.position.set(P.hidden.cam[0], P.hidden.cam[1], P.hidden.cam[2]);
     camera.rotation.set(P.pitch * 0.4, P.yaw, 0);
     return;
@@ -424,9 +455,51 @@ function updatePlayer(dt) {
   }
   const bobY = Math.sin(P.bob * 2) * (moving ? (P.run ? 0.045 : 0.028) : 0.006);
   const sway = Math.cos(P.bob) * (moving ? 0.012 : 0.003);
+  const shakeY = P.shake ? (Math.random() - 0.5) * P.shake : 0;
 
-  camera.position.set(P.pos.x, eye + bobY, P.pos.z);
-  camera.rotation.set(P.pitch + (P.shake ? (Math.random() - 0.5) * P.shake : 0), P.yaw, sway * 0.35);
+  if (G.avatar) {
+    G.avatar.mesh.visible = G.view !== 'first' && !P.hidden;
+    G.avatar.mesh.position.set(P.pos.x, 0, P.pos.z);
+    G.avatar.mesh.rotation.y = P.yaw;
+    const mode = !moving ? 'idle' : P.crouch ? 'crouch' : P.run ? 'run' : 'walk';
+    animateRig(G.avatar, dt, mode, speed);
+  }
+
+  if (G.view === 'first') {
+    camera.position.set(P.pos.x, eye + bobY, P.pos.z);
+    camera.rotation.set(P.pitch + shakeY, P.yaw, sway * 0.35);
+  } else if (P.propCam) {
+    const c0 = P.propCam;
+    camera.position.set(c0[0], c0[1], c0[2]);
+    camera.lookAt(c0[3], c0[4], c0[5]);
+    camera.rotation.z = 0;
+  } else if (P.frontCam) {
+    const ffx = -Math.sin(P.yaw), ffz = -Math.cos(P.yaw);
+    const fd = P.frontCam;
+    camera.position.set(P.pos.x + ffx * fd, 1.34, P.pos.z + ffz * fd);
+    camera.lookAt(P.pos.x, 1.50, P.pos.z);
+    camera.rotation.z = 0;
+  } else {
+    const dist = 2.9, side = 0.55;
+    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+    const rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+    let tx = P.pos.x - fx * dist + rx * side;
+    let tz = P.pos.z - fz * dist + rz * side;
+    for (let k = 0.25; k <= 1.001; k += 0.125) {
+      const sx = P.pos.x + (tx - P.pos.x) * k;
+      const sz = P.pos.z + (tz - P.pos.z) * k;
+      if (!navWalkable(sx, sz)) {
+        const kk = Math.max(0.2, k - 0.13);
+        tx = P.pos.x + (tx - P.pos.x) * kk;
+        tz = P.pos.z + (tz - P.pos.z) * kk;
+        break;
+      }
+    }
+    const ty = eye + 0.5 + P.pitch * 1.1 + bobY * 0.4;
+    camera.position.set(tx, ty + shakeY, tz);
+    camera.lookAt(P.pos.x, P.pos.y + eye - 0.05 + P.pitch * 0.9, P.pos.z);
+    camera.rotation.z = sway * 0.2;
+  }
 
   P.shake = Math.max(0, P.shake - dt * 2.4);
   fill.intensity = 1.4 + Math.sin(performance.now() * 0.004) * 0.15;
@@ -460,6 +533,42 @@ function blockedByWall(x1, z1, x2, z2) {
   return false;
 }
 
+function tickExtras(dt) {
+  const S = G.stare;
+  if (G.pick) {
+    G.pick.t = Math.max(0, G.pick.t - dt * 0.35);
+    UI.pick(G.pick.t / G.pick.need);
+    if (G.pick.t <= 0) { G.pick = null; UI.pick(null); UI.toast('سيبت السلك. جرّب تاني لما تبقى فاضي.', 2600); }
+  }
+  if (C.state !== 'confront') {
+    S.budget = Math.min(1, S.budget + dt * (P.hidden ? 0.5 : 0.22));
+    UI.stare(null);
+  }
+  G.idleT += dt;
+  if (G.idleT > 75) { G.idleT = 0; showHint(); }
+}
+
+function showHint() {
+  if (G.mode !== 'playing') return;
+  if (!hasItem('wire') || !hasItem('fuse_burnt')) {
+    if (!hasItem('wire')) { UI.subtitle('تلميح: لفة سلك نحاسي في المخزن — تنفع تصلّح الفيوز وتفتح باب متسمّر.', 4200); return; }
+  }
+  if (hasItem('fuse_burnt') && hasItem('wire') && !hasItem('fuse_fixed')) { UI.subtitle('تلميح: افتح المخزون ولفّ السلك حوالين الفيوز المحروق.', 4200); return; }
+  if (hasItem('fuse_fixed') && !G.flags.powerOn) { UI.subtitle('تلميح: لوحة الكهربا في المخزن — ركّب الفيوز المتصلّح.', 4200); return; }
+  if (!G.flags.wardrobeOpen) { UI.subtitle('تلميح: فيه باب دولاب متسمّر. تقدر تقتلعه بصوت، أو تفتحه بالسلك على الهادي.', 4400); return; }
+  const have = Object.keys(G.digits).filter((k) => G.digits[k]).length;
+  if (have < 3) {
+    const miss = [];
+    if (!G.digits.wardrobe) miss.push('الدولاب');
+    if (!G.digits.gramophone) miss.push('الجرامافون');
+    if (!G.digits.kitchen) miss.push('ورقة المطبخ');
+    UI.subtitle('تلميح: ناقصك رقم من: ' + miss.join(' / ') + '.', 4200);
+    return;
+  }
+  if (!G.flags.safeOpen) { UI.subtitle('تلميح: عندك التلات أرقام. الخزنة بتقول: ' + SAFE_RULE + '.', 4400); return; }
+  UI.subtitle('تلميح: الملف جوّه الخزنة — دوس تفاعل تاني عشان تاخده.', 3600);
+}
+
 function updateCreature(dt) {
   const mesh = G.world.creature;
   if (!G.flags.creatureActive) { mesh.visible = false; return; }
@@ -475,7 +584,7 @@ function updateCreature(dt) {
 
   if (canSee) { C.seenT += dt; C.sees = true; } else { C.seenT = 0; C.sees = false; }
   if (C.sees && C.seenT > 0.25) {
-    if (C.state !== 'chase') { C.state = 'chase'; C.t = 0; audio.stinger(); P.shake = 0.35; vibrate(120); UI.subtitle('حسّ بيك. اجري!', 1800); }
+    if (C.state !== 'chase' && C.state !== 'confront') { C.state = 'chase'; C.t = 0; audio.stinger(); P.shake = 0.35; vibrate(120); UI.subtitle('حسّ بيك. اجري!', 1800); }
     C.lastKnown = { x: px, z: pz };
   }
 
@@ -520,12 +629,46 @@ function updateCreature(dt) {
       C.pi = 0;
     }
     if (C.t > 4.5 && !C.sees) { C.state = 'search'; C.t = 0; C.searchArrived = false; C.path = []; }
+    if (!P.hidden && dist < 3.4 && !P.hidden) { C.state = 'confront'; C.t = 0; C.path = []; audio.growl(0, 1.4); P.shake = 0.3; vibrate(160); return; }
     if (!P.hidden && dist < 1.15) { caught(); return; }
     if (P.hidden && dist < 3.6) {
       C.hideT = (C.hideT || 0) + dt;
       if (C.hideT > 5.5) { caught(); return; }
       if (C.hideT > 1 && C.hideT < 1.1) { audio.growl(0, 1.4); UI.subtitle('حاسس بيك… ما تتحركش.', 2200); }
     } else C.hideT = 0;
+  } else if (C.state === 'confront') {
+    const S = G.stare;
+    if (!S.taught) {
+      S.taught = true;
+      UI.subtitle('بص في عينه! خلّيه في نص الشاشة — لو شلت عينك هيزحف عليك.', 5600);
+    }
+    const holdDist = G.torchOn ? 2.9 : 2.2;
+    const dirx = (C.pos.x - px) / (dist || 1), dirz = (C.pos.z - pz) / (dist || 1);
+    // eye contact = the player's own gaze: facing it within ~28 degrees and close enough to see the eyes
+    const gazeX = -Math.sin(P.yaw), gazeZ = -Math.cos(P.yaw);
+    const gazeDot = dirx * gazeX + dirz * gazeZ;
+    const centred = gazeDot > 0.88 && dist < 8;
+    if (centred) {
+      S.budget -= dt * (G.torchOn ? 0.26 : 0.20);
+      speed = 1.25;
+      C.path = [[px + dirx * holdDist, pz + dirz * holdDist]];
+      C.pi = 0;
+      C.yaw = Math.atan2(px - C.pos.x, pz - C.pos.z);
+      UI.stare(S.budget, S.budget < 0.28, 'ثبّت عينك فيه — ' + Math.ceil(S.budget * (G.torchOn ? 3.8 : 5)) + ' ثانية');
+    } else {
+      speed = 1.75;
+      C.repath -= dt;
+      if (C.repath <= 0 || !C.path.length) { C.repath = 0.35; C.path = findPath(C.pos.x, C.pos.z, px, pz); C.pi = 0; }
+      P.shake = Math.max(P.shake, 0.09);
+      UI.stare(S.budget, true, 'شلت عينك — هيزحف!');
+    }
+    if (S.budget <= 0) { S.budget = 0; UI.stare(null); UI.subtitle('عينك تعبت… غمّضت.', 2400); caught(); return; }
+    if (dist < 1.05) { UI.stare(null); caught(); return; }
+    if (dist > 7.5) {
+      C.state = 'search'; C.t = 0; C.searchArrived = false; C.path = [];
+      UI.stare(null);
+      UI.subtitle('بعدت عنه… بس لسه بيدوّر عليك.', 2800);
+    }
   } else if (C.state === 'return') {
     speed = 1.5;
     if (!C.path.length) {
@@ -594,7 +737,7 @@ function updateCreature(dt) {
     if (P.hb <= 0) { P.hb = 0.85 - near * 0.4; audio.heartbeat(near); }
     P.shake = Math.max(P.shake, near * 0.06);
   }
-  if (C.state === 'chase') {
+  if (C.state === 'chase' || C.state === 'confront') {
     document.body.classList.add('chasing');
     P.shake = Math.max(P.shake, 0.12);
   } else document.body.classList.remove('chasing');
@@ -647,6 +790,7 @@ function openBag() {
   if (['playing', 'paused'].indexOf(G.mode) < 0) return;
   G.mode = 'inventory';
   UI.inventory(itemList(), G.xp);
+  UI.invActions(bagActions());
   UI.show('scr-inventory');
   UI.showHud(false);
   save();
@@ -707,6 +851,13 @@ function applyTorch() {
   fill.intensity = G.torchOn ? 1.4 : 0.22;
   UI.torch(G.torchOn);
 }
+function toggleView() {
+  if (G.mode !== 'playing') return;
+  G.view = G.view === 'third' ? 'first' : 'third';
+  if (G.avatar) G.avatar.mesh.visible = G.view !== 'first';
+  UI.toast(G.view === 'third' ? 'كاميرا من ورا الكتف.' : 'كاميرا من عين الشخصية.', 1800);
+  save();
+}
 function toggleTorch() {
   if (G.mode !== 'playing') return;
   G.torchOn = !G.torchOn;
@@ -732,6 +883,13 @@ function throwBottle() {
 }
 
 function doInteract() {
+  if (G.pick) {
+    G.pick.t = Math.min(G.pick.need, G.pick.t + 1);
+    UI.pick(G.pick.t / G.pick.need);
+    audio.click();
+    if (G.pick.t >= G.pick.need) finishPick();
+    return;
+  }
   const s = nearestSpot() || G.near;
   if (!s) return;
   const id = s.id;
@@ -774,6 +932,7 @@ function doInteract() {
     }
     if (G.flags.gramo) { audio.gramophone(); playWhisper(); return; }
     G.flags.gramo = true;
+    G.digits.gramophone = true;
     addItem('cylinder');
     useItem('cylinder');
     audio.gramophone();
@@ -793,28 +952,53 @@ function doInteract() {
       return;
     }
     if (G.flags.projectTaken) { UI.toast('خدت كل حاجة من الخزنة.'); return; }
+    const have = Object.keys(G.digits).filter((k) => G.digits[k]).length;
+    if (have < 3) {
+      audio.locked();
+      UI.subtitle('على باب الخزنة محفور: «' + SAFE_RULE + '». الأرقام نفسها مش هنا — لازم تجمعها من البيت (' + have + '/3).', 4600);
+      return;
+    }
     G.mode = 'keypad';
     UI.openKeypad();
     return;
   }
   if (id === 'fuse') {
-    if (hasItem('fuse')) { UI.toast('خدت الفيوز خلاص.'); return; }
-    addItem('fuse');
+    if (hasItem('fuse_burnt') || hasItem('fuse_fixed')) { UI.toast('خدت الفيوز خلاص.'); return; }
+    addItem('fuse_burnt');
     s.used = true;
     audio.pickup();
-    gainXp(20, 'لقيت الفيوز');
-    UI.toast('خدت فيوز سليم.', 2200);
+    gainXp(20, 'لقيت الفيوز المحروق');
+    UI.subtitle('فيوز محروق… السلك اللي جوّاه مقطوع. محتاج سلك نحاسي يربطه.', 4200);
+    return;
+  }
+  if (id === 'wire') {
+    if (hasItem('wire')) { UI.toast('خدت السلك خلاص.'); return; }
+    addItem('wire');
+    s.used = true;
+    audio.pickup();
+    gainXp(20, 'لقيت سلك نحاسي');
+    UI.subtitle('لفة سلك نحاسي رقيق. تنفع تصلّح الفيوز، وتنفع تفتح بيها حاجة متسمّرة.', 4200);
+    return;
+  }
+  if (id === 'wardrobe_doors') {
+    if (G.flags.wardrobeOpen) { UI.toast('الدولاب مفتوح وفاضي.'); return; }
+    G.mode = 'choice';
+    UI.choice('باب الدولاب متسمّر — تفتحه إزاي؟', [
+      { id: 'fast', label: 'اقتلعه بالعنف (سريع — صوت عالي)', danger: true },
+      { id: 'slow', label: 'افتحه بالسلك (بطيء — من غير صوت)' },
+      { id: 'cancel', label: 'سيبه دلوقتي' },
+    ]);
     return;
   }
   if (id === 'fusebox') {
     if (G.flags.powerOn) { UI.toast('الكهربا شغالة.'); return; }
-    if (!hasItem('fuse')) {
+    if (!hasItem('fuse_fixed')) {
       audio.locked();
-      UI.toast('الفيوز محروق. دوّر على فيوز جديد (جرّب درج المطبخ).', 3000);
+      UI.toast(hasItem('fuse_burnt') ? 'الفيوز اللي معاك محروق. افتح المخزون ولفّ السلك النحاسي حواليه.' : 'الفيوز محروق. دوّر على فيوز في درج المطبخ وسلك نحاسي في المخزن.', 3400);
       return;
     }
     G.flags.powerOn = true;
-    useItem('fuse');
+    useItem('fuse_fixed');
     audio.success();
     gainXp(60, 'رجّعت الكهربا');
     UI.toast('الكهربا رجعت. النور بقى بيشتغل في المكتب.', 3000);
@@ -830,6 +1014,9 @@ function doInteract() {
   if (id.startsWith('hide_')) {
     enterHide(id);
     return;
+  }
+  if (id === 'ev_note') {
+    if (!G.digits.kitchen) { G.digits.kitchen = true; UI.subtitle('وعلى ضهر الورقة رقم بالقلم الجاف: ٢', 4200); }
   }
   if (id.startsWith('ev_')) {
     if (id === 'ev_project') return;
@@ -851,8 +1038,55 @@ function doInteract() {
 
 function playWhisper() {
   audio.whisper();
-  setTimeout(() => UI.subtitle('…تلاتة… سبعة… واحد…', 5000), 900);
-  setTimeout(() => UI.subtitle('الجرامافون بيقول: تلاتة، سبعة، واحد.', 4200), 6200);
+  setTimeout(() => UI.subtitle('…تسعة…', 5000), 900);
+  setTimeout(() => UI.subtitle('الجرامافون بيقول رقم واحد بس: تسعة.', 4200), 6200);
+}
+
+function bagActions() {
+  const acts = [];
+  if (hasItem('fuse_burnt') && hasItem('wire')) acts.push({ id: 'combine_fuse', label: 'لفّ السلك حوالين الفيوز' });
+  return acts;
+}
+
+function combineFuse() {
+  if (!(hasItem('fuse_burnt') && hasItem('wire'))) return;
+  useItem('fuse_burnt');
+  useItem('wire');
+  addItem('fuse_fixed');
+  audio.success();
+  gainXp(30, 'صلّحت الفيوز');
+  UI.invActions(bagActions());
+  UI.inventory(itemList(), G.xp);
+  UI.invActions(bagActions());
+  UI.subtitle('لفّيت السلك حوالين الفيوز المحروق. بقى شغّال.', 3200);
+  save();
+}
+
+function startWardrobe(noisy) {
+  if (G.flags.wardrobeOpen) return;
+  G.flags.wardrobeOpen = true;
+  G.digits.wardrobe = true;
+  audio.door();
+  if (noisy) {
+    noise(P.pos.x, P.pos.z, 34);
+    G.flags.creatureActive = true;
+    C.state = 'search'; C.t = 0; C.searchArrived = false;
+    C.lastKnown = { x: P.pos.x, z: P.pos.z };
+    C.path = findPath(C.pos.x, C.pos.z, P.pos.x, P.pos.z); C.pi = 0;
+    P.shake = 0.3; vibrate(140);
+    UI.subtitle('قمعت الباب… الصوت مشى في البيت كله. جوّا: محفور على الخشب رقم ٤.', 5200);
+  } else {
+    gainXp(40, 'فتحت الدولاب بالسلك من غير صوت');
+    UI.subtitle('الباب اتفتح بالسلك على الهادي. محفور على الخشب من جوّا: رقم ٤.', 5200);
+  }
+  G.idleT = 0;
+  save();
+}
+
+function finishPick() {
+  G.pick = null;
+  UI.pick(null);
+  startWardrobe(false);
 }
 
 function enterHide(id) {
@@ -885,7 +1119,7 @@ function useAbility() {
   }
   P.abilityUntil = now + 8000;
   P.abilityReady = now + 45000;
-  if (G.character === 'omar') {
+  if (G.character === 'p1') {
     UI.toast('عين الصقر: التفاصيل ظاهرة.', 2200);
     makeGlows();
   } else {
@@ -949,7 +1183,7 @@ function endChapter() {
   UI.showHud(false);
   const mins = Math.floor(G.elapsed / 60), secs = Math.floor(G.elapsed % 60);
   UI.end([
-    ['الشخصية', G.character === 'omar' ? 'عمر كرتون' : 'دوشة'],
+    ['الشخصية', G.character === 'p1' ? 'لاعب 1' : 'لاعب 2'],
     ['نقاط الخبرة', `${G.xp} نقطة`],
     ['الأدلة', `${G.evidence.length} من 5`],
     ['الرموز', `${Object.keys(G.symbols).length} من 4`],
@@ -1051,8 +1285,18 @@ function resetCreature() {
   G.world.creature.visible = false;
 }
 
+function ensureAvatar() {
+  if (!G.character) return;
+  if (G.avatar) { scene.remove(G.avatar.mesh); G.avatar = null; }
+  G.avatar = buildRiggedCharacter(G.character);
+  G.avatar.mesh.traverse((o) => { if (o.isMesh) o.layers.set(1); });
+  scene.add(G.avatar.mesh);
+  G.avatar.mesh.visible = G.view !== 'first';
+}
+
 function startPlaying() {
   updateOrientationHint();
+  ensureAvatar();
   P.hidden = null;
   $('hidebar').classList.add('hidden');
   $('controls').classList.remove('hidden');
@@ -1150,6 +1394,7 @@ function bindInput() {
     if (k === 'q' && G.mode === 'playing') useAbility();
     if (k === 'i' && ['playing', 'paused'].indexOf(G.mode) >= 0) openBag();
     if (k === 'f') toggleTorch();
+    if (k === 'v') toggleView();
     if (k === 'g') throwBottle();
     if (k === 'escape') {
       if (G.mode === 'playing') pauseGame();
@@ -1167,6 +1412,9 @@ function bindInput() {
 }
 
 function applySettings(s) {
+  const prevStyle = G.modelStyle;
+  G.modelStyle = s.model || 'rig';
+  if (prevStyle !== G.modelStyle && G.mode === 'playing') ensureAvatar();
   G.btnSize = s.btnSize || 1;
   G.hand = s.hand || 'right';
   document.documentElement.style.setProperty('--btn-scale', String(G.btnSize));
@@ -1193,7 +1441,7 @@ function wireUI() {
     onContinue: () => {
       const s = readSave();
       if (!s) return;
-      G.character = s.character || 'omar';
+      G.character = (s.character === 'omar' ? 'p1' : s.character === 'dousha' ? 'p2' : s.character) || 'p1';
       applySave(s);
       audio.init();
       startPlaying();
@@ -1212,6 +1460,7 @@ function wireUI() {
     onClues: () => { G.mode = 'clues'; refreshClues(); UI.show('scr-clues'); },
     onBag: openBag,
     onTorch: toggleTorch,
+    onView: toggleView,
     onThrow: throwBottle,
     onMenu: () => { save(); G.mode = 'menu'; UI.showHud(false); UI.show('scr-start'); refreshContinue(); },
     onInteract: doInteract,
@@ -1231,8 +1480,22 @@ function wireUI() {
     onDialClose2: null,
     onKeyClose: () => { UI.show(null); UI.showHud(true); G.mode = 'playing'; },
     onClick: () => audio.click(),
+    onChoice: (id) => {
+      UI.closeChoice();
+      G.mode = 'playing';
+      if (id === 'fast') startWardrobe(true);
+      else if (id === 'slow') {
+        if (!hasItem('wire')) { audio.locked(); UI.toast('محتاج سلك نحاسي تفتح بيه. لفة السلك في المخزن.', 3200); return; }
+        G.pick = { t: 0, need: 5 };
+        UI.pick(0);
+        UI.subtitle('دوس تفاعل بسرعة وكمّل — كل دوسة بتاخد وقت، والكائن سامع.', 3800);
+      }
+    },
+    onInvAction: (id) => {
+      if (id === 'combine_fuse') combineFuse();
+    },
     onSettingsChange: (s) => {
-      G.sens = s.sens; G.vib = s.vib; G.reduceFlash = s.flash;
+      G.sens = s.sens; G.vib = s.vib; G.reduceFlash = s.flash; G.modelStyle = s.model || 'rig';
       applySettings(s);
       audio.setMusic(s.music ?? 0.6);
       audio.setSfx(s.sfx ?? 1);
@@ -1305,14 +1568,11 @@ function tick(t) {
   frameCount++;
 
   if (G.mode === 'chars') {
-    const rot = t * 0.0004;
-    const wide = (window.innerWidth / Math.max(1, window.innerHeight)) > 1.25;
-    const amp = wide ? 0.16 : 0.5;
-    const base = wide ? 0.26 : 0.2;
-    omarModel.rotation.y = Math.sin(rot) * amp + base;
-    doushaModel.rotation.y = Math.sin(rot + 0.6) * amp - base;
-    omarModel.position.y = Math.sin(t * 0.0016) * 0.012;
-    doushaModel.position.y = Math.sin(t * 0.0016 + 1) * 0.012;
+    if (G.faceMode) { renderer.render(showScene, showCam); return; }
+    animateRig(p1Rig, 0.016, 'idle');
+    animateRig(p2Rig, 0.016, 'idle');
+    p1Model.rotation.y = Math.PI + 0.2 + Math.sin(t * 0.0004) * 0.1;
+    p2Model.rotation.y = Math.PI - 0.2 - Math.sin(t * 0.0004 + 0.6) * 0.1;
     renderer.render(showScene, showCam);
     return;
   }
@@ -1321,6 +1581,7 @@ function tick(t) {
     G.elapsed += dt;
     updatePlayer(dt);
     updateCreature(dt);
+    tickExtras(dt);
     refreshPrompt();
     checkObjectives();
     checkRooms();
@@ -1338,7 +1599,7 @@ function tick(t) {
       let tens = 0;
       if (G.flags.creatureActive) {
         tens = clamp(1 - cd / 22, 0, 1) * 0.6;
-        if (C.state === 'chase') tens = Math.max(tens, 0.95);
+        if (C.state === 'chase' || C.state === 'confront') tens = Math.max(tens, 0.95);
         else if (C.state === 'search') tens = Math.max(tens, 0.55);
         else if (C.state === 'listen') tens = Math.max(tens, 0.35);
       }
@@ -1354,7 +1615,7 @@ function tick(t) {
     // ability timers
     const now = performance.now();
     if (G.glows.length && now > P.abilityUntil) clearGlows();
-    if (G.character === 'dousha' && now < P.abilityUntil && G.flags.creatureActive) {
+    if (G.character === 'p2' && now < P.abilityUntil && G.flags.creatureActive) {
       const dx = C.pos.x - P.pos.x, dz = C.pos.z - P.pos.z;
       const ang = Math.atan2(dx, dz) - P.yaw;
       const dist = Math.round(Math.hypot(dx, dz));
@@ -1423,6 +1684,8 @@ function boot() {
     get state() { return { mode: G.mode, char: G.character, flags: { ...G.flags }, evidence: G.evidence.slice(), symbols: Object.keys(G.symbols), pos: [P.pos.x, P.pos.z], yaw: P.yaw, checkpoint: G.checkpoint, creature: { state: C.state, pos: [C.pos.x, C.pos.z] } }; },
     teleport(x, z) { P.pos.set(x, 0, z); },
     face(yaw) { P.yaw = yaw; },
+    frontCam(d) { P.frontCam = d || 0; P.propCam = null; },
+    propCam(a) { P.propCam = a; P.frontCam = 0; },
     interact() { doInteract(); },
     near() { return G.near ? G.near.id : null; },
     ability() { useAbility(); },
@@ -1432,6 +1695,54 @@ function boot() {
     pick(c) { G.character = c; },
     dial(sel) { return UI.onDial(sel); },
     bag() { openBag(); },
+    view() { return G.view; },
+    faceShot(kind, dist) {
+      const rig = kind === 'p2' ? p2Rig : p1Rig;
+      const mesh = rig.mesh;
+      G.mode = 'chars';
+      G.faceMode = true;
+      document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+      UI.showHud(false);
+      mesh.rotation.y = Math.PI;
+      mesh.position.set(0, 0, 0);
+      p1Model.visible = kind !== 'p2';
+      p2Model.visible = kind === 'p2';
+      showScene.updateMatrixWorld(true);
+      const hp = new THREE.Vector3();
+      rig.bones.head.getWorldPosition(hp);
+      const d = dist || 0.62;
+      showCam.position.set(hp.x, hp.y + 0.01, hp.z + d);
+      showCam.lookAt(hp.x, hp.y - 0.01, hp.z);
+      showCam.fov = 34;
+      showCam.updateProjectionMatrix();
+      renderer.render(showScene, showCam);
+      return { head: [hp.x, hp.y, hp.z] };
+    },
+    fullShot(kind, dist, yaw) {
+      const rig = kind === 'p2' ? p2Rig : p1Rig;
+      G.mode = 'chars'; G.faceMode = true;
+      document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+      UI.showHud(false);
+      rig.mesh.rotation.y = Math.PI + (yaw || 0);
+      rig.mesh.position.set(0, 0, 0);
+      p1Model.visible = kind !== 'p2'; p2Model.visible = kind === 'p2';
+      animateRig(rig, 0.016, 'idle');
+      showScene.updateMatrixWorld(true);
+      showCam.position.set(0, 1.0, dist || 3.3);
+      showCam.lookAt(0, 0.92, 0);
+      showCam.fov = 26; showCam.updateProjectionMatrix();
+      renderer.render(showScene, showCam);
+      return true;
+    },
+    avatarInfo() {
+      if (!G.avatar) return null;
+      const m = G.avatar.mesh;
+      const b = new THREE.Box3().setFromObject(m);
+      let meshes = 0, names = [];
+      m.traverse((o) => { if (o.isMesh || o.isSkinnedMesh) { meshes++; if (names.length < 4) names.push(o.name + ':' + o.visible + ':' + o.layers.mask); } });
+      return { isGLB: !!G.avatar.isGLB, meshes, names, min: b.min.toArray().map((v) => +v.toFixed(2)), max: b.max.toArray().map((v) => +v.toFixed(2)), pos: [P.pos.x, P.pos.z], vis: m.visible, scale: m.children[0] ? +m.children[0].scale.x.toFixed(3) : null };
+    },
+    toggleView,
     items() { return G.items.map((i) => i.id + (i.used ? '*' : '')); },
     xp() { return G.xp; },
     key(code) { return UI.onKey(code); },
@@ -1439,6 +1750,11 @@ function boot() {
     hide(id) { enterHide(id); },
     unhide() { exitHide(); },
     timeLeft: () => (P.abilityReady - performance.now()) / 1000,
+    stareState: () => ({ state: C.state, budget: +G.stare.budget.toFixed(3), dist: +Math.hypot(C.pos.x - P.pos.x, C.pos.z - P.pos.z).toFixed(2), taught: G.stare.taught }),
+    digits: () => ({ ...G.digits, wardrobeOpen: !!G.flags.wardrobeOpen, power: !!G.flags.powerOn }),
+    pickState: () => (G.pick ? { t: +G.pick.t.toFixed(2), need: G.pick.need } : null),
+    code: () => CODE,
+    hurtStare: (v) => { G.stare.budget = v; },
     path(x1, z1, x2, z2) { const p = findPath(x1, z1, x2, z2); return { len: p.length, pts: p.slice(0, 6) }; },
     nav(x, z) { return navWalkable(x, z); },
     creaturePath() { return { state: C.state, path: C.path.slice(0, 6), pi: C.pi, repath: C.repath, lastKnown: C.lastKnown }; },
