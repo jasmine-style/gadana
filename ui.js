@@ -11,7 +11,7 @@ const ICON = {
 };
 
 const SCREENS = ['scr-loading', 'scr-start', 'scr-chars', 'scr-settings', 'scr-pause',
-  'scr-clues', 'scr-inventory', 'scr-dial', 'scr-keypad', 'scr-caught', 'scr-end'];
+  'scr-clues', 'scr-inventory', 'scr-dial', 'scr-keypad', 'scr-choice', 'scr-caught', 'scr-end', 'scr-credits'];
 
 export const UI = {
   el: {},
@@ -24,8 +24,10 @@ export const UI = {
     const ids = ['hud', 'objectiveText', 'toast', 'subtitle', 'prompt', 'promptText', 'dirArrow',
       'joy', 'joyKnob', 'btnInteract', 'btnRun', 'btnCrouch', 'btnAbility', 'btnPause',
       'hidebar', 'btnUnhide', 'flash', 'tab-quests', 'tab-evidence', 'tab-symbols',
-      'invgrid', 'invDetail', 'invXp', 'btnBag', 'xpChip', 'btnTorch', 'btnBottle',
+      'invgrid', 'invDetail', 'invXp', 'btnBag', 'xpChip', 'btnTorch', 'btnBottle', 'btnView',
       'dials', 'dialErr', 'btnDialOk', 'btnDialClose', 'keypad', 'codeView', 'keyErr',
+      'starewrap', 'starefill', 'starelabel', 'pickwrap', 'pickfill', 'picklabel',
+      'choiceTitle', 'choiceOpts', 'invActions',
       'btnKeyClose', 'endStats', 'btnContinue', 'btnStartGame'];
     for (const id of ids) this.el[id] = $(id);
     this.h = h;
@@ -34,6 +36,8 @@ export const UI = {
     this.el['btnContinue'].onclick = () => h.onContinue();
     $('btnSettingsFromMenu').onclick = () => h.onSettings();
     $('btnSettingsClose').onclick = () => h.onSettingsClose();
+    $('btnCredits').onclick = () => this.show('scr-credits');
+    $('btnCreditsClose').onclick = () => this.show('scr-settings');
     $('btnBackMenu').onclick = () => h.onBack();
     this.el['btnStartGame'].onclick = () => h.onStart();
     document.querySelectorAll('.charcard').forEach((c) => {
@@ -62,6 +66,7 @@ export const UI = {
 
     this.el.btnBag.onclick = () => h.onBag();
     this.el.btnTorch.onclick = () => h.onTorch();
+    this.el.btnView.onclick = () => h.onView();
     this.el.btnBottle.onclick = () => h.onThrow();
     $('btnBagFromPause').onclick = () => h.onBag();
     $('btnInvClose').onclick = () => h.onResume();
@@ -183,10 +188,56 @@ export const UI = {
     if (this.el.invXp) this.el.invXp.textContent = t;
   },
 
+  invActions(actions) {
+    const box = this.el.invActions;
+    if (!box) return;
+    box.innerHTML = '';
+    (actions || []).forEach((a) => {
+      const b = document.createElement('button');
+      b.className = 'btn ghost';
+      b.textContent = a.label;
+      b.onclick = () => { if (this.h.onInvAction) this.h.onInvAction(a.id); };
+      box.appendChild(b);
+    });
+  },
+
+  choice(title, opts) {
+    this.el.choiceTitle.textContent = title;
+    const box = this.el.choiceOpts;
+    box.innerHTML = '';
+    (opts || []).forEach((o) => {
+      const b = document.createElement('button');
+      b.className = 'btn ' + (o.danger ? 'danger' : 'primary');
+      b.textContent = o.label;
+      b.onclick = () => { if (this.h.onChoice) this.h.onChoice(o.id); };
+      box.appendChild(b);
+    });
+    this.show('scr-choice');
+  },
+  closeChoice() { this.show(null); },
+
+  stare(frac, danger, label) {
+    const w = this.el.starewrap;
+    if (!w) return;
+    if (frac === null) { w.classList.add('hidden'); return; }
+    w.classList.remove('hidden');
+    w.classList.toggle('break', !!danger);
+    this.el.starefill.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%';
+    if (label) this.el.starelabel.textContent = label;
+  },
+  pick(frac) {
+    const w = this.el.pickwrap;
+    if (!w) return;
+    if (frac === null) { w.classList.add('hidden'); return; }
+    w.classList.remove('hidden');
+    this.el.pickfill.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%';
+  },
+
   inventory(items, xp) {
     this.setXp(xp);
     const g = this.el.invgrid;
     g.innerHTML = '';
+    this.invActions([]);
     if (!items.length) {
       g.innerHTML = '<div class="empty">مفيش حاجة في المخزون لسه.</div>';
       this.el.invDetail.textContent = 'دوس على أي حاجة تشوف وصفها.';
