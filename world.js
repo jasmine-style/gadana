@@ -1,5 +1,6 @@
 // world.js — builds the house geometry, colliders, props, decor, lights, models.
 import * as THREE from 'three';
+import { pbr } from './materials.js';
 import { ROOMS, OPENINGS, PROPS, DECOR, HIDES, WALL_H, WALL_T } from './level.js';
 
 /* ------------------------------------------------------------------ */
@@ -231,9 +232,16 @@ export function buildWorld(scene, opts = {}) {
   const tileTex = tileTexture();
   if (quality === 'low') { wallTex.anisotropy = 1; floorTex.anisotropy = 1; }
 
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, bumpMap: wallTex, bumpScale: 0.09, roughness: 0.96, metalness: 0.02 });
-  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, bumpMap: floorTex, bumpScale: 0.05, roughness: 0.72, metalness: 0.06 });
-  const tileMat = new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.04, roughness: 0.55, metalness: 0.05 });
+  const usePBR = opts.pbr !== false;
+  const wallMat = usePBR
+    ? Object.assign(pbr('wall', { repeat: 2.5, color: 0xb0a89c, roughness: 1, normalScale: 1.1 }), { map: wallTex })
+    : new THREE.MeshStandardMaterial({ map: wallTex, bumpMap: wallTex, bumpScale: 0.09, roughness: 0.96, metalness: 0.02 });
+  const floorMat = usePBR
+    ? pbr('wood_floor', { repeat: 3.2, color: 0x8a7562, roughness: 0.95, normalScale: 1 })
+    : new THREE.MeshStandardMaterial({ map: floorTex, bumpMap: floorTex, bumpScale: 0.05, roughness: 0.72, metalness: 0.06 });
+  const tileMat = usePBR
+    ? pbr('wall', { repeat: 3, color: 0x9aa0a2, roughness: 0.55, normalScale: 0.7 })
+    : new THREE.MeshStandardMaterial({ map: tileTex, bumpMap: tileTex, bumpScale: 0.04, roughness: 0.55, metalness: 0.05 });
   const ceilMat = new THREE.MeshLambertMaterial({ map: ceilTex });
 
   /* ---- floors & ceilings ---- */
@@ -345,21 +353,115 @@ export function buildWorld(scene, opts = {}) {
   group.add(framesMesh);
 
   /* ---- furniture ---- */
-  const propItems = new Map(); // color -> items
+  const metalIds = new Set(['safe', 'kit_fridge', 'fusebox_mesh', 'tub', 'sink']);
+  const leatherIds = new Set(['liv_sofa', 'liv_chair', 'study_chair', 'kit_chair1', 'kit_chair2', 'bed']);
+  const propItems = new Map(); // material family -> items
   for (const p of PROPS) {
     const geo = boxGeo(p.w, p.h, p.d, 1.6);
     const m = new THREE.Matrix4().makeTranslation(p.x, p.h / 2, p.z);
-    if (!propItems.has(p.color)) propItems.set(p.color, []);
-    propItems.get(p.color).push({ geo, matrix: m });
+    const fam = metalIds.has(p.id) ? 'metal' : leatherIds.has(p.id) ? 'leather' : 'wood';
+    if (!propItems.has(fam)) propItems.set(fam, []);
+    propItems.get(fam).push({ geo, matrix: m, color: p.color });
     if (p.solid !== false) {
       colliders.push({ minX: p.x - p.w / 2, maxX: p.x + p.w / 2, minZ: p.z - p.d / 2, maxZ: p.z + p.d / 2, prop: p.id });
     }
   }
-  for (const [color, items] of propItems) {
-    const mesh = new THREE.Mesh(mergeGeoms(items), new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0.05 }));
+  const propMats = {
+    wood: pbr('wood_dark', { repeat: 1.6, color: 0x6d5946, roughness: 0.9, normalScale: 0.9 }),
+    metal: pbr('metal', { repeat: 1.2, color: 0x7b8288, roughness: 0.55, metalness: 0.30 }),
+    leather: pbr('leather', { repeat: 1.6, color: 0x6e5a4b, roughness: 0.75 }),
+  };
+  for (const [fam, items] of propItems) {
+    const mesh = new THREE.Mesh(mergeGeoms(items), propMats[fam]);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+  }
+
+  /* ---- detailed props: real geometry for the pieces you walk up to ---- */
+  {
+    const wood = propMats.wood, met = propMats.metal, dark = pbr('wood_dark', { repeat: 1, color: 0x5c4c3d, roughness: 0.92 });
+    const addBox = (w, h, d, mat, x, y, z, ry = 0) => {
+      const m = new THREE.Mesh(boxGeo(w, h, d, 2.4), mat);
+      m.position.set(x, y, z); m.rotation.y = ry;
+      m.castShadow = true; m.receiveShadow = true; group.add(m);
+      return m;
+    };
+    const byId = Object.fromEntries(PROPS.map((p) => [p.id, p]));
+    // wardrobe: carcass, plinth, cornice, doors + handles on every face
+    const doorWood = pbr('wood_dark', { repeat: 1.2, color: 0x6a5238, roughness: 0.86, normalScale: 0.9 });
+    const brass = pbr('metal', { repeat: 1, color: 0xc99a52, roughness: 0.38, metalness: 0.50 });
+    const w = byId.wardrobe;
+    if (w) {
+      addBox(w.w + 0.06, 0.10, w.d + 0.04, dark, w.x, 0.05, w.z);
+      addBox(w.w + 0.06, 0.08, w.d + 0.04, dark, w.x, w.h - 0.04, w.z);
+      for (const s2 of [-1, 1]) {
+        const fz = w.z + s2 * (w.d / 2 + 0.018);
+        addBox(w.w - 0.02, w.h - 0.20, 0.02, dark, w.x, w.h / 2, fz - s2 * 0.026);
+        for (const s of [-1, 1]) {
+          addBox(w.w / 2 - 0.045, w.h - 0.24, 0.035, doorWood, w.x + s * (w.w / 4 + 0.004), w.h / 2, fz);
+          addBox(0.026, 0.15, 0.026, brass, w.x + s * 0.052, w.h * 0.55, fz + s2 * 0.03);
+          addBox(0.05, 0.012, 0.03, brass, w.x + s * 0.052, w.h * 0.55 - 0.085, fz + s2 * 0.03);
+        }
+        addBox(0.045, w.h - 0.2, 0.03, dark, w.x, w.h / 2, fz - s2 * 0.012);
+        addBox(0.03, 0.03, 0.012, brass, w.x, w.h * 0.5, fz + s2 * 0.026);
+        const fx = w.x + s2 * (w.w / 2 + 0.018);
+        addBox(0.02, w.h - 0.20, w.d - 0.02, dark, fx - s2 * 0.026, w.h / 2, w.z);
+        for (const s of [-1, 1]) {
+          addBox(0.035, w.h - 0.24, w.d / 2 - 0.045, doorWood, fx, w.h / 2, w.z + s * (w.d / 4 + 0.004));
+          addBox(0.026, 0.15, 0.026, brass, fx + s2 * 0.03, w.h * 0.55, w.z + s * 0.052);
+        }
+        addBox(0.03, w.h - 0.2, 0.045, dark, fx - s2 * 0.012, w.h / 2, w.z);
+      }
+    }
+    // safe: body, door plate + frame + dial + handle on every face
+    const sf = byId.safe;
+    if (sf) {
+      const doorMet = pbr('metal', { repeat: 1, color: 0x9aa1a7, roughness: 0.42, metalness: 0.45 });
+      addBox(sf.w + 0.02, 0.05, sf.d + 0.02, dark, sf.x, 0.025, sf.z);
+      for (const s2 of [-1, 1]) {
+        const dz = sf.z + s2 * (sf.d / 2 + 0.010);
+        addBox(sf.w - 0.10, sf.h - 0.12, 0.024, doorMet, sf.x, sf.h / 2, dz);
+        addBox(sf.w - 0.06, 0.022, 0.03, doorMet, sf.x, sf.h - 0.055, dz + s2 * 0.004);
+        addBox(sf.w - 0.06, 0.022, 0.03, doorMet, sf.x, 0.055, dz + s2 * 0.004);
+        addBox(0.022, sf.h - 0.10, 0.03, doorMet, sf.x - (sf.w - 0.06) / 2, sf.h / 2, dz + s2 * 0.004);
+        addBox(0.022, sf.h - 0.10, 0.03, doorMet, sf.x + (sf.w - 0.06) / 2, sf.h / 2, dz + s2 * 0.004);
+        const dial = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.016, 8, 22), brass);
+        dial.position.set(sf.x, sf.h * 0.60, dz + s2 * 0.020); group.add(dial);
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.028, 18), brass);
+        knob.rotation.x = Math.PI / 2; knob.position.set(sf.x, sf.h * 0.60, dz + s2 * 0.030); group.add(knob);
+        addBox(0.20, 0.026, 0.03, brass, sf.x + 0.24, sf.h * 0.42, dz + s2 * 0.022);
+        addBox(0.026, 0.09, 0.03, brass, sf.x + 0.145, sf.h * 0.42, dz + s2 * 0.022);
+        addBox(0.026, 0.09, 0.03, brass, sf.x + 0.335, sf.h * 0.42, dz + s2 * 0.022);
+        for (const y of [sf.h * 0.22, sf.h * 0.78]) addBox(0.035, 0.09, 0.026, doorMet, sf.x - sf.w / 2 + 0.045, y, dz + s2 * 0.018);
+        const dx = sf.x + s2 * (sf.w / 2 + 0.010);
+        addBox(0.024, sf.h - 0.12, sf.d - 0.10, doorMet, dx, sf.h / 2, sf.z);
+        addBox(0.03, 0.022, sf.d - 0.06, doorMet, dx + s2 * 0.004, sf.h - 0.055, sf.z);
+        addBox(0.03, 0.022, sf.d - 0.06, doorMet, dx + s2 * 0.004, 0.055, sf.z);
+        const dial2 = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.016, 8, 22), brass);
+        dial2.rotation.y = Math.PI / 2;
+        dial2.position.set(dx + s2 * 0.020, sf.h * 0.60, sf.z); group.add(dial2);
+        const knob2 = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.028, 18), brass);
+        knob2.rotation.z = Math.PI / 2; knob2.position.set(dx + s2 * 0.030, sf.h * 0.60, sf.z); group.add(knob2);
+        addBox(0.03, 0.026, 0.20, brass, dx + s2 * 0.022, sf.h * 0.42, sf.z + 0.24);
+      }
+    }
+    // desk + table: legs and top lip so they are not floating slabs
+    for (const id of ['desk', 'kit_table', 'liv_coffee']) {
+      const t = byId[id]; if (!t) continue;
+      const lx = t.w / 2 - 0.09, lz = t.d / 2 - 0.09;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        addBox(0.08, t.h - 0.06, 0.08, wood, t.x + sx * lx, (t.h - 0.06) / 2, t.z + sz * lz);
+      }
+      addBox(t.w + 0.04, 0.05, t.d + 0.04, wood, t.x, t.h - 0.025, t.z);
+    }
+    // storage boxes: plank slats
+    for (const id of ['st_box1', 'st_box2', 'st_box3', 'hide_crate']) {
+      const bx = byId[id]; if (!bx) continue;
+      for (let i = 0; i < 3; i++) {
+        addBox(bx.w + 0.012, 0.03, bx.d + 0.012, dark, bx.x, 0.16 + i * (bx.h - 0.2) / 2.4, bx.z);
+      }
+    }
   }
 
   /* ---- doors ---- */
@@ -570,7 +672,7 @@ function makeDoor(parent, x, z, axis, color) {
 /* ------------------------------------------------------------------ */
 export function buildCharacter(kind) {
   const g = new THREE.Group();
-  const isOmar = kind === 'omar';
+  const isOmar = kind === 'p1';
   const jacket = isOmar ? 0xa32323 : 0x1f232c;
   const shirt = isOmar ? 0xd8cfbc : 0x333844;
   const pants = isOmar ? 0x2a2e3a : 0x24272f;
