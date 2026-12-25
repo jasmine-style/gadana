@@ -1,0 +1,27 @@
+Poly Haven textures — CC0 1.0 Universal (Public Domain Dedication)
+=================================================================
+
+Assets bundled (downloaded from https://polyhaven.com, files API
+https://api.polyhaven.com/files/<id>):
+
+  1. wood_planks            -> wood floor boards        https://polyhaven.com/a/wood_planks
+  2. beige_wall_001         -> plaster wall             https://polyhaven.com/a/beige_wall_001
+  3. american_walnut_veneer -> dark wood (furniture)    https://polyhaven.com/a/american_walnut_veneer
+  4. metal_plate            -> safe / metal props       https://polyhaven.com/a/metal_plate
+  5. caban                  -> fabric (jacket, cloth)   https://polyhaven.com/a/caban
+  6. brown_leather          -> leather (shoes, chair)   https://polyhaven.com/a/brown_leather
+
+For each asset the Diffuse, Normal (nor_gl) and Roughness maps were
+downscaled to 384-512 px, JPEG-encoded and inlined as base64 in
+js/textures.js. Nothing is downloaded at build time or at run time.
+
+Licence: CC0 1.0 Universal
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+To the extent possible under law, the authors of these textures have
+waived all copyright and related or neighboring rights to them. CC0
+places them in the public domain: they may be copied, modified and
+redistributed, including commercially, without attribution.
+
+Attribution is not required by CC0; the source and authors are recorded
+here anyway so the build's provenance stays auditable.
