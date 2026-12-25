@@ -60,7 +60,7 @@ export const PROPS = [
   // ---- study ----
   { id: 'desk',         x: 24.0, z: 4.2, w: 2.9, d: 1.2, h: 0.8, color: 0x3a2c21 },
   { id: 'study_chair',  x: 24.0, z: 5.6, w: 0.6, d: 0.6, h: 1.0, color: 0x2a221c },
-  { id: 'safe',         x: 29.35, z: 8.2, w: 0.9, d: 0.75, h: 1.05, color: 0x2a2c30 },
+  { id: 'safe',         x: 29.35, z: 8.2, w: 0.9, d: 0.75, h: 1.05, color: 0x5b6268 },
   { id: 'shelf_a',      x: 20.2, z: 1.45, w: 2.6, d: 0.5, h: 2.3, color: 0x2e261e },
   { id: 'shelf_b',      x: 27.2, z: 1.45, w: 2.6, d: 0.5, h: 2.3, color: 0x2e261e },
 
@@ -106,7 +106,9 @@ export const SPOTS = [
   { id: 'study_door',   label: 'باب المكتب',         pos: [17.9, 1.1, 8.0],  r: 3.0 },
   { id: 'gramophone',   label: 'الجرامافون',         pos: [23.2, 0.95, 4.2], r: 2.6 },
   { id: 'safe',         label: 'الخزنة',             pos: [29.1, 1.0, 8.2],  r: 2.6 },
-  { id: 'hide_wardrobe',label: 'الدولاب',            pos: [11.6, 1.0, 2.7],  r: 2.6 },
+  { id: 'hide_wardrobe',label: 'الدولاب',            pos: [11.6, 1.0, 2.7],  r: 2.0 },
+  { id: 'wardrobe_doors',label: 'باب الدولاب المتسمّر', pos: [10.3, 1.1, 2.2], r: 1.7 },
+  { id: 'wire',         label: 'لفة سلك نحاسي',      pos: [17.6, 0.9, 5.5],  r: 2.0 },
   { id: 'hide_bed',     label: 'تحت السرير',         pos: [4.0, 0.3, 3.6],   r: 2.4 },
   { id: 'hide_crate',   label: 'الصندوق الكبير',     pos: [16.9, 0.8, 5.35], r: 2.4 },
   { id: 'front_door',   label: 'الباب الأمامي',      pos: [16.0, 1.2, 27.7], r: 2.8 },
